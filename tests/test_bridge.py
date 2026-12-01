@@ -12,8 +12,7 @@ from specsolve.errors import DataError
 
 from osemosys_mathspec import load_spec
 from osemosys_mathspec.bridge import prep
-from osemosys_mathspec.bridge.inputs import from_otoole
-from osemosys_mathspec.bridge.results import _spec_dims
+from osemosys_mathspec.bridge.inputs import from_otoole, spec_dims
 
 SIMPLICITY_CONFIG = Path(__file__).parent / 'fixtures' / 'simplicity' / 'config.yaml'
 
@@ -76,6 +75,19 @@ def test_integer_sets_are_ordered_and_years_counted(program, defaults):
     assert sources['DailyTimeBracketCount'] == 2
 
 
+def test_a_row_lands_on_its_named_sets_whatever_their_order(program, defaults):
+    inputs = with_parameter(
+        minimal_inputs(),
+        'InputActivityRatio',
+        ['REGION', 'TECHNOLOGY', 'FUEL', 'MODE_OF_OPERATION', 'YEAR'],
+        [('R2', 'T', 'F', 1, 2021, 0.5)],
+    )
+    ratio = from_otoole(inputs, defaults, program)['InputActivityRatio']
+    ratio = ratio.set_index(['REGION', 'TECHNOLOGY', 'FUEL', 'MODE_OF_OPERATION', 'YEAR'])['value']
+    assert ratio.loc[('R2', 'T', 'F', '1', 2021)] == 0.5
+    assert ratio.sum() == 0.5
+
+
 def test_the_second_region_of_a_route_is_the_alias(program, defaults):
     inputs = with_parameter(
         minimal_inputs(), 'TradeRoute', ['REGION', 'REGION', 'FUEL', 'YEAR'], [('R1', 'R2', 'F', 2020, 1.0)]
@@ -136,7 +148,7 @@ def test_a_zero_discount_rate_is_refused_where_capital_is_recovered(spec, defaul
 
 
 def test_otoole_indices_name_the_alias_second():
-    assert _spec_dims(['REGION', 'REGION', 'FUEL'], ('REGION', '_REGION', 'FUEL'), 'Trade') == [
+    assert spec_dims(['REGION', 'REGION', 'FUEL'], ('REGION', '_REGION', 'FUEL'), 'Trade') == [
         'REGION',
         '_REGION',
         'FUEL',
