@@ -91,7 +91,29 @@ Feature: Demand is met at the least discounted cost
       | REGION | FUEL | YEAR | VALUE |
       | R1     | ELC  | *    | 100   |
       | R1     | NGAS | *    | 200   |
-    And UseAnnual is
+    And the objective is 558.0997696
+
+  @long
+  Scenario: The fuel a technology uses is recorded over the year
+    Given the set FUEL holds ELC, NGAS
+    And the set TECHNOLOGY holds GAS, WELL
+    And SpecifiedAnnualDemand is
+      | REGION | FUEL | YEAR | VALUE |
+      | R1     | ELC  | *    | 100   |
+    And SpecifiedDemandProfile is
+      | REGION | FUEL | TIMESLICE | YEAR | VALUE |
+      | R1     | ELC  | *         | *    | 0.5   |
+    And OutputActivityRatio is
+      | REGION | TECHNOLOGY | FUEL | MODE_OF_OPERATION | YEAR | VALUE |
+      | R1     | GAS        | ELC  | 1                 | *    | 1     |
+      | R1     | WELL       | NGAS | 1                 | *    | 1     |
+    And InputActivityRatio is
+      | REGION | TECHNOLOGY | FUEL | MODE_OF_OPERATION | YEAR | VALUE |
+      | R1     | GAS        | NGAS | 1                 | *    | 2     |
+    And VariableCost is
+      | REGION | TECHNOLOGY | MODE_OF_OPERATION | YEAR | VALUE |
+      | R1     | GAS        | 1                 | *    | 2     |
+    When the model is solved
+    Then UseAnnual is
       | REGION | FUEL | YEAR | VALUE |
       | R1     | NGAS | *    | 200   |
-    And the objective is 558.0997696

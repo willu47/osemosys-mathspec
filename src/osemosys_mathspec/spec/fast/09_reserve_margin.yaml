@@ -1,0 +1,47 @@
+description: the reserve margin, the capacity that stands behind the production of the tagged fuels
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    CapacityToActivityUnit: { dims: [REGION, TECHNOLOGY] }
+  expressions:
+    TotalCapacityAnnual: { dims: [REGION, TECHNOLOGY, YEAR] }
+    RateOfProductionByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+
+parameters:
+  # --------------------------------------------------------- Reserve margin
+  ReserveMarginTagTechnology:
+    description: the share of a technology's capacity that counts towards the reserve margin
+    dims: [REGION, TECHNOLOGY, YEAR]
+  ReserveMarginTagFuel:
+    description: one where production of the fuel needs a reserve margin, zero elsewhere
+    dims: [REGION, FUEL, YEAR]
+  ReserveMargin:
+    description: the capacity that has to stand behind peak production, as a multiple of it
+    dims: [REGION, YEAR]
+
+constraints:
+  # ------------------------------------------------ Reserve margin constraint
+  # osemosys_fast.txt:524. Unlike the long formulation, it stands in every year,
+  # not only where ReserveMargin > 0. Fast sums over (m,t) in
+  # MODExTECHNOLOGYperFUELout[f], outside which the output ratio is zero.
+  RM3_ReserveMargin_Constraint:
+    dims: [REGION, TIMESLICE, YEAR]
+    expression: >-
+      sum(RateOfProductionByTechnology * ReserveMarginTagFuel, over=[FUEL, TECHNOLOGY]) * ReserveMargin
+      <= sum(TotalCapacityAnnual * ReserveMarginTagTechnology * CapacityToActivityUnit, over=TECHNOLOGY)
+
+assumptions:
+  # What this translation reads into the data.
+  reserve_margin_tag_technology_is_a_share:
+    holds: "ReserveMarginTagTechnology >= 0 AND ReserveMarginTagTechnology <= 1"
+  reserve_margin_tag_fuel_is_binary:
+    holds: "ReserveMarginTagFuel == 0 OR ReserveMarginTagFuel == 1"

@@ -6,10 +6,17 @@ and solved with [specsolve](https://github.com/fluxopt/specsolve),
 and the data read and written in every OSeMOSYS format by
 [otoole](https://github.com/OSeMOSYS/otoole).
 
+Three formulations ship, each translated from its upstream MathProg file:
+`long` (`osemosys.txt`, the default), `short` (`osemosys_short.txt`) and `fast`
+(`osemosys_fast.txt`). Short and fast substitute long's accounting variables
+into the constraints; fast also prunes the domains. `FORMULATIONS.md` compares
+them: spec and model size, objectives, the constraints each keeps, and where
+they differ.
+
 ```bash
 uv sync
 uv run osemosys run csv tests/fixtures/simplicity/data tests/fixtures/simplicity/config.yaml \
-    --to-path results/ --solver highs
+    --to-path results/ --solver highs --formulation long
 # optimal: objective 4497.31967   (GLPK on osemosys.txt: 4.497319670e+03)
 ```
 
@@ -18,7 +25,7 @@ From Python:
 ```python
 from osemosys_mathspec import run
 
-solved = run('config.yaml', 'csv', 'data/', to_format='excel', to_path='results.xlsx')
+solved = run('config.yaml', 'csv', 'data/', to_format='excel', to_path='results.xlsx', formulation='fast')
 solved.objective, solved.result  # specsolve's Result: status, primal values
 ```
 
@@ -33,14 +40,15 @@ otoole.write ◀── otoole ResultsPackage ◀── bridge/results.py ◀─�
 
 | Path | What it holds |
 |---|---|
-| `src/osemosys_mathspec/spec/` | The formulation — OSeMOSYS_2017_11_08, translated from `osemosys.txt`, one fragment per block. `api.load_spec()` merges them; `osemosys.md` renders the merge |
+| `src/osemosys_mathspec/spec/<formulation>/` | One folder per formulation (`long`, `short`, `fast`), one fragment per block, translated from `osemosys.txt`, `osemosys_short.txt` or `osemosys_fast.txt`. `api.load_spec(formulation)` merges them; `osemosys.md`, `osemosys_short.md` and `osemosys_fast.md` render the merges |
+| `compare.py` | Generates `FORMULATIONS.md` |
 | `bridge/inputs.py` | otoole's frames to specsolve sources: tidy frames, **every** parameter filled with its otoole default |
 | `bridge/prep.py` | The parameters the spec marks as data prep: `YearsSinceStart`, `YearsUntilEnd`, `DailyTimeBracketCount`, `DiscountRateIdv` where otoole has none, and the `TradeReverse` relation |
 | `bridge/results.py` | Solved variables as otoole results. otoole's ResultsPackage calculates any other result the config lists |
 
 ## The spec in fragments
 
-Each file in `spec/` is one OSeMOSYS block and loads on its own. The two-digit
+Each file in `spec/<formulation>/` is one OSeMOSYS block and loads on its own; the three formulations use the same file names. The two-digit
 prefixes follow `osemosys.txt`, and `load_spec()` merges the files in that order:
 
 `00_core` (the model description and the parameters several blocks read),
@@ -61,8 +69,9 @@ prefixes follow `osemosys.txt`, and `load_spec()` merges the files in that order
   writes `DiscountFactorMid` out in full.
 
 ```bash
-uv run python -m mathspec check src/osemosys_mathspec/spec/06_storage.yaml   # only `given` notes
-uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_markdown(o.load_spec()), end='')" > osemosys.md
+uv run python -m mathspec check src/osemosys_mathspec/spec/long/06_storage.yaml   # only `given` notes
+uv run python -c "from osemosys_mathspec.compare import render_markdown; render_markdown()"   # osemosys.md, osemosys_short.md, osemosys_fast.md
+uv run python -m osemosys_mathspec.compare > FORMULATIONS.md
 ```
 
 ## Decisions worth knowing
@@ -89,10 +98,14 @@ uses `shift`, `sum_back`, `position()`, `at(...)` over a relation, `cases:` and
 
 ## Tests
 
-`uv run pytest` runs the bridge, the fragments (each loads alone, the merge has no
-advice and renders as `osemosys.md`, the merge without each optional block resolves
-and reads SIMPLICITY's data), and SIMPLICITY and UTOPIA end to end against GLPK's
-objective (relative tolerance 1e-6). The SIMPLICITY data is CC-BY-4.0. See `tests/fixtures/simplicity/ATTRIBUTION.md`.
+`uv run pytest` runs the bridge, the fragments of each formulation (each loads alone,
+the merge has no advice and renders as its `osemosys*.md`, the merge without each
+optional block resolves and reads SIMPLICITY's data), and every formulation on
+SIMPLICITY and UTOPIA end to end against GLPK's objective (relative tolerance 1e-6).
+Short's and fast's written results must agree with long's, except short's
+`CapitalInvestment`, which short never constrains, and SIMPLICITY's per-technology
+results, where several technologies tie at the optimum. `FORMULATIONS.md` must equal
+the generator's output outside its timings. The SIMPLICITY data is CC-BY-4.0. See `tests/fixtures/simplicity/ATTRIBUTION.md`.
 The UTOPIA reference is in `tests/fixtures/utopia/REFERENCE.md`.
 
 `tests/features/` states OSeMOSYS behaviour in Gherkin, one feature per block: demand

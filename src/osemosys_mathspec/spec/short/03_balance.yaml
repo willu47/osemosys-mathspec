@@ -1,0 +1,108 @@
+description: the energy balance, production and use of each fuel meeting its demand in a time slice and a year
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  MODE_OF_OPERATION: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+  variables:
+    RateOfActivity: { dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, YEAR] }
+  expressions:
+    Demand: { dims: [REGION, TIMESLICE, FUEL, YEAR] }
+
+parameters:
+  # ---------------------------------------------------------------- Demands
+  AccumulatedAnnualDemand:
+    description: an annual demand for a fuel that may be met at any time of the year
+    dims: [REGION, FUEL, YEAR]
+
+  # ------------------------------------------------------------ Performance
+  InputActivityRatio:
+    description: fuel used per unit of activity in a mode
+    dims: [REGION, TECHNOLOGY, FUEL, MODE_OF_OPERATION, YEAR]
+  OutputActivityRatio:
+    description: fuel produced per unit of activity in a mode
+    dims: [REGION, TECHNOLOGY, FUEL, MODE_OF_OPERATION, YEAR]
+
+variables:
+  # ------------------------------------------------------ Activity variables
+  UseAnnual:
+    description: >-
+      the fuel used over the year; osemosys_short.txt:243 declares it and no
+      constraint reads it, since EBb4 writes the annual use out
+    dims: [REGION, FUEL, YEAR]
+    bounds: { lower: 0 }
+
+expressions:
+  # ------------------------------------------------------ Activity variables
+  RateOfProductionByTechnologyByMode:
+    description: the rate a technology produces a fuel at in a mode, EBa1 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, FUEL, YEAR]
+    expression: RateOfActivity * OutputActivityRatio
+  RateOfProductionByTechnology:
+    description: the rate a technology produces a fuel at, over every mode, EBa2 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: sum(RateOfProductionByTechnologyByMode, over=MODE_OF_OPERATION)
+  RateOfProduction:
+    description: the rate a fuel is produced at, over every technology, EBa3 in osemosys.txt
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: sum(RateOfProductionByTechnology, over=TECHNOLOGY)
+  Production:
+    description: >-
+      the fuel produced in a time slice, EBa7 in osemosys.txt; it is zero for a
+      fuel no technology produces, where osemosys.txt leaves it free
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: RateOfProduction * YearSplit
+  RateOfUseByTechnologyByMode:
+    description: the rate a technology uses a fuel at in a mode, EBa4 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, FUEL, YEAR]
+    expression: RateOfActivity * InputActivityRatio
+  RateOfUseByTechnology:
+    description: the rate a technology uses a fuel at, over every mode, EBa5 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: sum(RateOfUseByTechnologyByMode, over=MODE_OF_OPERATION)
+  RateOfUse:
+    description: the rate a fuel is used at, over every technology, EBa6 in osemosys.txt
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: sum(RateOfUseByTechnology, over=TECHNOLOGY)
+  Use:
+    description: the fuel used in a time slice, EBa8 in osemosys.txt
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: RateOfUse * YearSplit
+  ProductionAnnual:
+    description: the fuel produced over the year, EBb1 in osemosys.txt
+    dims: [REGION, FUEL, YEAR]
+    expression: sum(Production, over=TIMESLICE)
+  OutflowEachTS:
+    description: >-
+      the fuel production has to cover in a time slice, demand and use, with
+      every outflow another fragment adds to it
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: Demand + Use
+  OutflowAnnual:
+    description: >-
+      the fuel production has to cover over the year, use and accumulated
+      demand, with every outflow another fragment adds to it
+    dims: [REGION, FUEL, YEAR]
+    expression: sum(Use, over=TIMESLICE) + AccumulatedAnnualDemand
+
+constraints:
+  # ------------------------------------------------------ Energy balance A
+  # osemosys_short.txt:357
+  EBa11_EnergyBalanceEachTS5:
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: Production >= OutflowEachTS
+
+  # ------------------------------------------------------ Energy balance B
+  # osemosys_short.txt:364
+  EBb4_EnergyBalanceEachYear4:
+    dims: [REGION, FUEL, YEAR]
+    expression: sum(Production, over=TIMESLICE) >= OutflowAnnual

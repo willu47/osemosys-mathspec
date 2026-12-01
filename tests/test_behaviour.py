@@ -3,6 +3,9 @@
 A scenario names its sets and its parameter rows, as otoole would read them, and every row it leaves out is the
 parameter's otoole default. A `*` in a table stands for every label of that column's set when the model is solved,
 and a later row overrides an earlier one.
+
+Every scenario runs on each formulation, or only on those its tags name (`@long`, `@short`, `@fast`).
+A table for a parameter the formulation does not declare is refused, unless UNDECLARED_PARAMETERS lists it.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from mathspec import program as ms
 from pytest_bdd import given, parsers, scenarios, then, when
 from specsolve.types import Result
 
-from osemosys_mathspec import spec_path
+from osemosys_mathspec import FORMULATIONS, Formulation, spec_path
 from osemosys_mathspec.bridge.inputs import SET_ALIASES, from_otoole
 
 scenarios('features')
@@ -46,13 +49,43 @@ def merged(fragments: tuple[Path, ...]) -> mathspec.Spec:
     return mathspec.merge(list(fragments))
 
 
+UNDECLARED_PARAMETERS = {'fast': {'DepreciationMethod'}}
+KNOWN_FAILURES = {
+    (
+        'test_fast_drops_a_mode_with_no_link',
+        'fast',
+    ): 'specsolve#2274: a row with no variable terms is not built, so the infeasible lower limit is dropped',
+}
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    test = metafunc.definition.name
+    tagged = [name for name in FORMULATIONS if metafunc.definition.get_closest_marker(name)]
+    params = [
+        pytest.param(name, marks=pytest.mark.xfail(strict=True, reason=KNOWN_FAILURES[test, name]))
+        if (test, name) in KNOWN_FAILURES
+        else name
+        for name in tagged or FORMULATIONS
+    ]
+    metafunc.parametrize('formulation', params, indirect=True)
+
+
+@pytest.fixture(autouse=True)
+def formulation(request: pytest.FixtureRequest) -> Formulation:
+    return request.param
+
+
 @dataclass
 class Scenario:
-    fragments: list[Path] = field(default_factory=lambda: sorted(spec_path('long').glob('*.yaml')))
+    formulation: Formulation
+    fragments: list[Path] = field(init=False)
     sets: dict[str, list] = field(default_factory=lambda: dict(UNNAMED_SETS))
     tables: dict[str, list[list[str]]] = field(default_factory=dict)
     result: Result = field(init=False)
     refusal: ValueError | None = None
+
+    def __post_init__(self) -> None:
+        self.fragments = sorted(spec_path(self.formulation).glob('*.yaml'))
 
     @property
     def spec(self) -> mathspec.Spec:
@@ -79,8 +112,12 @@ class Scenario:
 
     @property
     def parameters(self) -> dict[str, pd.DataFrame]:
-        dims = {name: self.program.parameters[name].dims for name in self.tables}
-        return {name: self.rows(dims[name], table).set_index(list(dims[name])) for name, table in self.tables.items()}
+        undeclared = set(self.tables) - set(self.program.parameters)
+        assert undeclared <= UNDECLARED_PARAMETERS.get(self.formulation, set()), (
+            f'{self.formulation} has no {undeclared}'
+        )
+        dims = {name: self.program.parameters[name].dims for name in self.tables if name in self.program.parameters}
+        return {name: self.rows(dims[name], self.tables[name]).set_index(list(dims[name])) for name in dims}
 
     def solve(self) -> None:
         inputs = {name: pd.DataFrame({'VALUE': labels}) for name, labels in self.sets.items()} | self.parameters
@@ -101,8 +138,8 @@ class Scenario:
 
 
 @pytest.fixture
-def scenario() -> Scenario:
-    return Scenario()
+def scenario(formulation: Formulation) -> Scenario:
+    return Scenario(formulation)
 
 
 @given(parsers.parse('the set {name} holds {labels}'))
@@ -134,8 +171,9 @@ def objective_is(scenario: Scenario, value: float) -> None:
 
 @then(parsers.re(r'(?P<name>[A-Z]\w+) is'))
 def variable_is(scenario: Scenario, name: str, datatable: list[list[str]]) -> None:
-    dims = scenario.program.variables[name].dims
-    frame = scenario.solved().to_pandas(name)
+    kind = 'primal' if name in scenario.program.variables else 'expression'
+    dims = (scenario.program.variables if kind == 'primal' else scenario.program.expressions)[name].dims
+    frame = scenario.solved().to_pandas(name, kind)
     solution = pd.Series(frame['value'].to_numpy(), index=pd.MultiIndex.from_frame(frame[list(dims)]))
     for *key, value in scenario.rows(dims, datatable).itertuples(index=False):
         at = dict(zip(dims, key, strict=True))
@@ -150,3 +188,21 @@ def model_is_infeasible(scenario: Scenario) -> None:
 @then(parsers.parse('the data is refused for "{reason}"'))
 def data_is_refused(scenario: Scenario, reason: str) -> None:
     assert scenario.refusal is not None and re.search(reason, str(scenario.refusal)), scenario.refusal
+
+
+def among(scenario: Scenario, formulations: str) -> bool:
+    named = re.split(r', | and ', formulations)
+    assert set(named) <= set(FORMULATIONS), f'{named} are not among {FORMULATIONS}'
+    return scenario.formulation in named
+
+
+@then(parsers.parse('the objective is {value:g} for {formulations}'))
+def objective_for(scenario: Scenario, value: float, formulations: str) -> None:
+    if among(scenario, formulations):
+        objective_is(scenario, value)
+
+
+@then(parsers.parse('the model is infeasible for {formulations}'))
+def infeasible_for(scenario: Scenario, formulations: str) -> None:
+    if among(scenario, formulations):
+        model_is_infeasible(scenario)

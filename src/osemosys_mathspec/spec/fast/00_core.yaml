@@ -1,0 +1,115 @@
+description: >-
+  OSeMOSYS fast, the Open Source energy MOdelling SYStem, translated faithfully
+  from the GNU MathProg file osemosys_fast.txt, its bugs included. It finds the
+  least discounted cost of meeting demand for fuels in every region, over the
+  whole model period, by choosing new capacity, activity, storage and trade.
+  Fast declares 18 variables and substitutes every other quantity of the long
+  formulation into the constraints that read it; each such quantity is an
+  expression here, with the name and dimensions of the long formulation's
+  variable, so it adds no column and no bound. Fast's sparsity sets
+  (MODEperTECHNOLOGY, MODExTECHNOLOGYperFUELout and its kin, TIMESLICEofSDB)
+  are `where:` masks and zero coefficients. Each variable and constraint keeps
+  its MathProg name, and a comment cites its line in osemosys_fast.txt. Where
+  the MathProg file computes a value from the coordinates of YEAR
+  (`y - min(YEAR)`, `max(YEAR) - y`), the data supplies it as a parameter
+  (YearsSinceStart, YearsUntilEnd), because an expression here cannot read a
+  dimension's coordinates. A lag of one year, season or day type (`y-1`,
+  `ls-1`, `ld-1`) is a shift of one position, so the file assumes, as OSeMOSYS
+  does, that YEAR, SEASON and DAYTYPE are consecutive integers. The default
+  values of OSeMOSYS parameters, such as -1 for "no limit", are data
+  preparation: the data arrives with them filled in, as otoole writes it.
+
+dimensions:
+  REGION:
+    description: regions, each balancing its own fuels
+  TECHNOLOGY:
+    description: technologies, anything that converts, stores or delivers a fuel
+  TIMESLICE:
+    description: the time slices a year is divided into
+  FUEL:
+    description: fuels, energy carriers and energy services
+  YEAR:
+    description: years of the model period, consecutive integers
+    dtype: int
+    ordered: true
+  MODE_OF_OPERATION: {}
+  STORAGE: {}
+  EMISSION: {}
+
+parameters:
+  # ----------------------------------------------------------------- Global
+  YearSplit:
+    description: the fraction of a year each time slice stands for
+    dims: [TIMESLICE, YEAR]
+  DiscountRate:
+    description: the region's discount rate
+    dims: [REGION]
+  YearsSinceStart:
+    description: years from the first year of the model period to this one, `y - min(YEAR)`, data prep
+    dims: [YEAR]
+  YearsUntilEnd:
+    description: >-
+      years from this one to the end of the model period, this year included,
+      `max(YEAR) - y + 1`, data prep. `YearsSinceStart + YearsUntilEnd` is the
+      length of the model period in every year
+    dims: [YEAR]
+  OperationalLife:
+    description: the years a unit of new capacity stays in service
+    dims: [REGION, TECHNOLOGY]
+    dtype: int
+
+  # ---------------------------------------------------------------- Demands
+  SpecifiedAnnualDemand:
+    description: the annual demand for a fuel that has to be met in every time slice
+    dims: [REGION, FUEL, YEAR]
+
+  # ------------------------------------------------------------ Performance
+  CapacityToActivityUnit:
+    description: the activity one unit of capacity yields when run for a whole year
+    dims: [REGION, TECHNOLOGY]
+  CapacityFactor:
+    description: the most a unit of capacity can run in a time slice, per unit
+    dims: [REGION, TECHNOLOGY, TIMESLICE, YEAR]
+  AvailabilityFactor:
+    description: the share of the year capacity is available, after planned maintenance
+    dims: [REGION, TECHNOLOGY, YEAR]
+  ResidualCapacity:
+    description: capacity already installed before the model period, still in service
+    dims: [REGION, TECHNOLOGY, YEAR]
+
+  # ------------------------------------------------- Mode links (MODEperTECHNOLOGY)
+  TechnologyToStorage:
+    description: the share of a technology's activity in a mode that charges the storage
+    dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION]
+  TechnologyFromStorage:
+    description: the share of a technology's activity in a mode that discharges the storage
+    dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION]
+  EmissionActivityRatio:
+    description: emission released per unit of activity in a mode
+    dims: [REGION, TECHNOLOGY, EMISSION, MODE_OF_OPERATION, YEAR]
+
+assumptions:
+  # The MathProg file's `check` statements.
+  year_split_sums_to_one:
+    description: "'Time Slice' check, osemosys_fast.txt:195-196"
+    holds: "sum(YearSplit, over=TIMESLICE) >= 0.9999 AND sum(YearSplit, over=TIMESLICE) <= 1.0001"
+
+  # What this translation reads into the data.
+  years_since_start_counts_from_the_first_year:
+    description: YearsSinceStart is y - min(YEAR), zero in the first year
+    holds: "YearsSinceStart == 0"
+    where: "position(YEAR) == 0"
+  years_until_end_counts_to_the_last_year:
+    description: YearsUntilEnd is max(YEAR) - y + 1, one in the last year
+    holds: "YearsUntilEnd == 1"
+    where: "position(YEAR) == -1"
+  storage_shares_are_non_negative:
+    description: >-
+      the storage sums read every share, and RateOfActivity's mask reads their
+      total, where fast's sets keep only the positive ones
+    holds: "TechnologyToStorage >= 0 AND TechnologyFromStorage >= 0"
+  operational_life_is_not_negative:
+    description: >-
+      a window of new capacity in service spans OperationalLife years; a life
+      of 0 is an empty window, as in MathProg, where no capacity accumulates
+    holds: "OperationalLife >= 0"

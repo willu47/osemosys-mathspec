@@ -1,0 +1,42 @@
+description: each technology's production, use and activity, as fast substitutes them
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  MODE_OF_OPERATION: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+  variables:
+    RateOfActivity: { dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, YEAR] }
+  expressions:
+    RateOfProductionByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+    RateOfUseByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+
+expressions:
+  # var TotalAnnualTechnologyActivityByMode, osemosys_fast.txt:275
+  TotalAnnualTechnologyActivityByMode:
+    description: a technology's activity in a mode over the year
+    dims: [REGION, TECHNOLOGY, MODE_OF_OPERATION, YEAR]
+    expression: sum(RateOfActivity * YearSplit, over=TIMESLICE)
+  # var ProductionByTechnology, osemosys_fast.txt:278
+  ProductionByTechnology:
+    description: the fuel a technology produces in a time slice
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: RateOfProductionByTechnology * YearSplit
+  # var ProductionByTechnologyAnnual, osemosys_fast.txt:279
+  ProductionByTechnologyAnnual:
+    description: the fuel a technology produces over the year
+    dims: [REGION, TECHNOLOGY, FUEL, YEAR]
+    expression: sum(RateOfProductionByTechnology * YearSplit, over=TIMESLICE)
+  # var UseByTechnology, osemosys_fast.txt:270
+  UseByTechnology:
+    description: the fuel a technology uses in a time slice
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: RateOfUseByTechnology * YearSplit

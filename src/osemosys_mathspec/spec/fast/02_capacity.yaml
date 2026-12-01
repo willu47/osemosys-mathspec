@@ -1,0 +1,105 @@
+description: capacity adequacy, the capacity in service each year and the activity it allows in a time slice
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  MODE_OF_OPERATION:
+    description: the modes a technology runs in, each with its own input and output ratios
+  YEAR:
+    dtype: int
+    ordered: true
+  STORAGE: {}
+  EMISSION: {}
+
+given:
+  parameters:
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+    OperationalLife: { dims: [REGION, TECHNOLOGY], dtype: int }
+    CapacityToActivityUnit: { dims: [REGION, TECHNOLOGY] }
+    CapacityFactor: { dims: [REGION, TECHNOLOGY, TIMESLICE, YEAR] }
+    AvailabilityFactor: { dims: [REGION, TECHNOLOGY, YEAR] }
+    ResidualCapacity: { dims: [REGION, TECHNOLOGY, YEAR] }
+    InputActivityRatio: { dims: [REGION, TECHNOLOGY, FUEL, MODE_OF_OPERATION, YEAR] }
+    OutputActivityRatio: { dims: [REGION, TECHNOLOGY, FUEL, MODE_OF_OPERATION, YEAR] }
+    TechnologyToStorage: { dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION] }
+    TechnologyFromStorage: { dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION] }
+    EmissionActivityRatio: { dims: [REGION, TECHNOLOGY, EMISSION, MODE_OF_OPERATION, YEAR] }
+
+parameters:
+  # --------------------------------------------------- Capacity constraints
+  CapacityOfOneTechnologyUnit:
+    description: the size of one unit where capacity is built in whole units; zero where it is continuous
+    dims: [REGION, TECHNOLOGY, YEAR]
+
+variables:
+  # ------------------------------------------------------ Capacity variables
+  # osemosys_fast.txt:262
+  NumberOfNewTechnologyUnits:
+    description: >-
+      how many whole units are built in the year; fast declares it everywhere,
+      and it exists here only where capacity comes in units, since nothing
+      reads it anywhere else
+    dims: [REGION, TECHNOLOGY, YEAR]
+    where: "CapacityOfOneTechnologyUnit != 0"
+    bounds: { lower: 0 }
+    domain: integer
+  # osemosys_fast.txt:263
+  NewCapacity:
+    description: capacity built in the year
+    dims: [REGION, TECHNOLOGY, YEAR]
+    bounds: { lower: 0 }
+
+  # ------------------------------------------------------ Activity variables
+  # osemosys_fast.txt:269. Bug F-d: the column exists only for m in
+  # MODEperTECHNOLOGY[t] (osemosys_fast.txt:224-227), the modes with a nonzero
+  # input, output or emission ratio in any region and year, or a positive
+  # storage share in any region. A sum of squares is nonzero where any term is;
+  # the storage shares are held non-negative by 00_core's assumptions.
+  RateOfActivity:
+    description: the rate a technology runs at in a mode, in a time slice; only in the modes fast lets it run in
+    dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, YEAR]
+    where: >-
+      sum(OutputActivityRatio * OutputActivityRatio + InputActivityRatio * InputActivityRatio,
+      over=[REGION, FUEL, YEAR]) != 0
+      OR sum(TechnologyToStorage + TechnologyFromStorage, over=[REGION, STORAGE]) > 0
+      OR sum(EmissionActivityRatio * EmissionActivityRatio, over=[REGION, EMISSION, YEAR]) != 0
+    bounds: { lower: 0 }
+
+expressions:
+  # var AccumulatedNewCapacity, osemosys_fast.txt:264
+  AccumulatedNewCapacity:
+    description: >-
+      new capacity built in the model period and still in service — MathProg's
+      `sum{yy in YEAR: y-yy < OperationalLife && y-yy >= 0}`
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: sum_back(NewCapacity, along=YEAR, window=OperationalLife)
+  # var TotalCapacityAnnual, osemosys_fast.txt:265
+  TotalCapacityAnnual:
+    description: all capacity in service in the year
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: AccumulatedNewCapacity + ResidualCapacity
+
+constraints:
+  # --------------------------------------------------- Capacity adequacy A
+  # osemosys_fast.txt:358
+  CAa4_Constraint_Capacity:
+    dims: [REGION, TIMESLICE, TECHNOLOGY, YEAR]
+    expression: sum(RateOfActivity, over=MODE_OF_OPERATION) <= TotalCapacityAnnual * CapacityFactor * CapacityToActivityUnit
+  # osemosys_fast.txt:359
+  CAa5_TotalNewCapacity:
+    dims: [REGION, TECHNOLOGY, YEAR]
+    where: "CapacityOfOneTechnologyUnit != 0"
+    expression: CapacityOfOneTechnologyUnit * NumberOfNewTechnologyUnits == NewCapacity
+
+  # --------------------------------------------------- Capacity adequacy B
+  # osemosys_fast.txt:365. Unlike the long formulation, it stands in every year,
+  # not only where AvailabilityFactor < 1.
+  CAb1_PlannedMaintenance:
+    description: capacity great enough to meet the annual average activity, after planned maintenance
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: >-
+      sum(RateOfActivity * YearSplit, over=[TIMESLICE, MODE_OF_OPERATION])
+      <= sum(TotalCapacityAnnual * CapacityFactor * YearSplit, over=TIMESLICE)
+      * AvailabilityFactor * CapacityToActivityUnit
