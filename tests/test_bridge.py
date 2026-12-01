@@ -4,23 +4,28 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pytest
+import specsolve
 import yaml
+from specsolve.errors import DataError
 
 from osemosys_mathspec import load_spec
 from osemosys_mathspec.bridge import prep
 from osemosys_mathspec.bridge.inputs import from_otoole
 from osemosys_mathspec.bridge.results import _spec_dims
-from osemosys_mathspec.engine.build import build
 
 SIMPLICITY_CONFIG = Path(__file__).parent / 'fixtures' / 'simplicity' / 'config.yaml'
 
 
 @pytest.fixture(scope='module')
-def program():
-    return load_spec().program
+def spec():
+    return load_spec()
+
+
+@pytest.fixture(scope='module')
+def program(spec):
+    return spec.program
 
 
 @pytest.fixture(scope='module')
@@ -57,27 +62,27 @@ def with_parameter(inputs, name, index_names, rows):
 
 def test_every_parameter_is_dense_with_its_default(program, defaults):
     inputs = with_parameter(minimal_inputs(), 'AvailabilityFactor', ['REGION', 'TECHNOLOGY', 'YEAR'], [])
-    data = from_otoole(inputs, defaults, program)
-    assert (data.parameters['AvailabilityFactor'] == 1).all()
-    assert data.parameters['AvailabilityFactor'].dims == ('REGION', 'TECHNOLOGY', 'YEAR')
+    factor = from_otoole(inputs, defaults, program)['AvailabilityFactor']
+    assert list(factor.columns) == ['REGION', 'TECHNOLOGY', 'YEAR', 'value']
+    assert len(factor) == 2 * 1 * 3
+    assert (factor['value'] == 1).all()
 
 
 def test_integer_sets_are_ordered_and_years_counted(program, defaults):
-    data = from_otoole(minimal_inputs(), defaults, program)
-    assert data.coords['YEAR'].tolist() == [2020, 2021, 2022]
-    np.testing.assert_array_equal(data.parameters['YearsSinceStart'], [0, 1, 2])
-    np.testing.assert_array_equal(data.parameters['YearsUntilEnd'], [3, 2, 1])
-    assert int(data.parameters['DailyTimeBracketCount']) == 2
+    sources = from_otoole(minimal_inputs(), defaults, program)
+    assert sources['YEAR'] == [2020, 2021, 2022]
+    assert sources['YearsSinceStart']['value'].tolist() == [0, 1, 2]
+    assert sources['YearsUntilEnd']['value'].tolist() == [3, 2, 1]
+    assert sources['DailyTimeBracketCount'] == 2
 
 
 def test_the_second_region_of_a_route_is_the_alias(program, defaults):
     inputs = with_parameter(
         minimal_inputs(), 'TradeRoute', ['REGION', 'REGION', 'FUEL', 'YEAR'], [('R1', 'R2', 'F', 2020, 1.0)]
     )
-    route = from_otoole(inputs, defaults, program).parameters['TradeRoute']
-    assert route.dims == ('REGION', '_REGION', 'FUEL', 'YEAR')
-    assert float(route.sel(REGION='R1', _REGION='R2', FUEL='F', YEAR=2020)) == 1
-    assert float(route.sum()) == 1
+    route = from_otoole(inputs, defaults, program)['TradeRoute'].set_index(['REGION', '_REGION', 'FUEL', 'YEAR'])
+    assert route.loc[('R1', 'R2', 'F', 2020), 'value'] == 1
+    assert route['value'].sum() == 1
 
 
 def test_a_route_over_the_wrong_sets_is_refused_unless_empty(program, defaults):
@@ -85,7 +90,17 @@ def test_a_route_over_the_wrong_sets_is_refused_unless_empty(program, defaults):
     with pytest.raises(ValueError, match="'TradeRoute' arrives over"):
         from_otoole(wrong, defaults, program)
     empty = with_parameter(minimal_inputs(), 'TradeRoute', ['REGION', 'FUEL', 'YEAR'], [])
-    assert float(from_otoole(empty, defaults, program).parameters['TradeRoute'].sum()) == 0
+    assert from_otoole(empty, defaults, program)['TradeRoute']['value'].sum() == 0
+
+
+@pytest.mark.parametrize(
+    ('row', 'error'),
+    [(('R1', 'T', 2020, float('nan')), "'AvailabilityFactor' holds NaN"), (('R1', 'X', 2020, 0.5), 'labels no set declares')],
+)
+def test_a_parameter_row_with_nan_or_an_unknown_label_is_refused(program, defaults, row, error):
+    inputs = with_parameter(minimal_inputs(), 'AvailabilityFactor', ['REGION', 'TECHNOLOGY', 'YEAR'], [row])
+    with pytest.raises(ValueError, match=error):
+        from_otoole(inputs, defaults, program)
 
 
 def test_a_gap_in_the_years_is_refused(program, defaults):
@@ -108,16 +123,16 @@ def test_discount_rate_idv_is_the_regions_rate_unless_otoole_supplies_it(program
     if rows is not None:
         inputs = with_parameter(inputs, 'DiscountRateIdv', ['REGION', 'TECHNOLOGY'], rows)
         defaults['DiscountRateIdv'] = 0.07
-    rate = from_otoole(inputs, defaults, program).parameters['DiscountRateIdv']
-    assert rate.dims == ('REGION', 'TECHNOLOGY')
-    np.testing.assert_allclose(rate.sel(TECHNOLOGY='T'), expected)
+    rate = from_otoole(inputs, defaults, program)['DiscountRateIdv']
+    assert list(rate.columns) == ['REGION', 'TECHNOLOGY', 'value']
+    assert rate['value'].tolist() == pytest.approx(expected)
 
 
 @pytest.mark.parametrize('rate', ['DiscountRate', 'DiscountRateIdv'])
-def test_a_zero_discount_rate_is_refused_where_capital_is_recovered(program, defaults, rate):
-    data = from_otoole(minimal_inputs(), {**defaults, rate: 0.0}, program)
-    with pytest.raises(ValueError, match="'CC1_UndiscountedCapitalInvestment'.*non-finite"):
-        build(program, data, check=False)
+def test_a_zero_discount_rate_is_refused_where_capital_is_recovered(spec, defaults, rate):
+    sources = from_otoole(minimal_inputs(), {**defaults, rate: 0.0, 'YearSplit': 1}, spec.program)
+    with pytest.raises(DataError, match="'CC1_UndiscountedCapitalInvestment'.*not finite"):
+        specsolve.build(spec, sources)
 
 
 def test_otoole_indices_name_the_alias_second():

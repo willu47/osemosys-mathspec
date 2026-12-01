@@ -1,4 +1,4 @@
-"""otoole's input data in, the engine's ModelData out.
+"""otoole's input data in, specsolve's sources out.
 
 otoole returns sets as one-column frames and parameters as frames indexed by
 their index names, with the defaults held apart. mathspec refuses a missing
@@ -11,34 +11,33 @@ from __future__ import annotations
 
 from typing import Callable
 
-import numpy as np
 import pandas as pd
-import xarray as xr
 from mathspec import program as ms
 
 from osemosys_mathspec.bridge import prep
-from osemosys_mathspec.engine.evaluate import ModelData
 
 #: A spec dimension read from another otoole set: `_REGION` is REGION seen
 #: from the other end of a trade route.
 SET_ALIASES = {'_REGION': 'REGION'}
 
-Derived = Callable[[dict[str, pd.Index], dict[str, xr.DataArray]], xr.DataArray]
+#: What specsolve attaches: each dimension's labels in order, each parameter as a
+#: tidy ``(dims..., value)`` frame or a number when it has no dims, each relation as its rows.
+Sources = dict[str, list[str] | list[int] | pd.DataFrame | float]
+
+Derived = Callable[[dict[str, pd.Index], Sources], pd.DataFrame | float]
 
 #: The data-prep parameters, in the order they are derived; each reads what
 #: otoole supplied and what is derived before it.
 DERIVED: dict[str, Derived] = {
-    'YearsSinceStart': lambda c, p: prep.years_since_start(c),
-    'YearsUntilEnd': lambda c, p: prep.years_until_end(c),
-    'DailyTimeBracketCount': lambda c, p: prep.daily_time_bracket_count(c),
-    'DiscountRateIdv': lambda c, p: prep.discount_rate_idv(c, p['DiscountRate']),
+    'YearsSinceStart': lambda c, s: prep.years_since_start(c),
+    'YearsUntilEnd': lambda c, s: prep.years_until_end(c),
+    'DailyTimeBracketCount': lambda c, s: prep.daily_time_bracket_count(c),
+    'DiscountRateIdv': lambda c, s: prep.discount_rate_idv(c, s['DiscountRate']),
 }
 
 
-def from_otoole(
-    inputs: dict[str, pd.DataFrame], defaults: dict[str, float], program: ms.Program
-) -> ModelData:
-    """The engine's data for *program*, from what ``otoole.read`` returned.
+def from_otoole(inputs: dict[str, pd.DataFrame], defaults: dict[str, float], program: ms.Program) -> Sources:
+    """specsolve's sources for *program*, from what ``otoole.read`` returned.
 
     ``DiscountRateIdv`` is read where otoole supplies it, and is DiscountRate
     otherwise, as OSeMOSYS defaults it.
@@ -46,29 +45,27 @@ def from_otoole(
     Raises:
         ValueError: A dimension or parameter the program reads is neither in the
             otoole data nor derivable, a parameter arrives over different
-            dimensions with rows in it, or the data breaks a data-prep rule.
+            dimensions with rows in it, holds NaN, or the data breaks a data-prep rule.
     """
     coords = {dim: _coords(inputs, dim, declaration.dtype) for dim, declaration in program.dimensions.items()}
     prep.check_consecutive(coords)
 
-    parameters: dict[str, xr.DataArray] = {}
+    sources: Sources = {dim: labels.tolist() for dim, labels in coords.items()}
     for name, declaration in program.parameters.items():
         if name in inputs or name in defaults:
             frame = inputs.get(name, pd.DataFrame(columns=['VALUE']))
-            parameters[name] = _dense(name, frame, defaults.get(name, 0), declaration, coords)
+            sources[name] = _dense(name, frame, defaults.get(name, 0), declaration, coords)
     for name, derive in DERIVED.items():
-        if name in program.parameters and name not in parameters:
-            array = derive(coords, parameters)
-            parameters[name] = array.astype(int) if program.parameters[name].dtype == 'int' else array
+        if name in program.parameters and name not in sources:
+            sources[name] = _typed(derive(coords, sources), program.parameters[name])
 
-    missing = sorted(set(program.parameters) - set(parameters))
+    missing = sorted(set(program.parameters) - set(sources))
     if missing:
         raise ValueError(f'no data for parameters {missing}: otoole supplies none of them and none is derived')
 
-    relations = {}
     if 'TradeReverse' in program.relations:
-        relations['TradeReverse'] = prep.trade_reverse(coords)
-    return ModelData(coords=coords, parameters=parameters, relations=relations)
+        sources['TradeReverse'] = prep.trade_reverse(coords)
+    return sources
 
 
 def _coords(inputs: dict[str, pd.DataFrame], dim: str, dtype: str) -> pd.Index:
@@ -83,38 +80,41 @@ def _coords(inputs: dict[str, pd.DataFrame], dim: str, dtype: str) -> pd.Index:
     return pd.Index(labels.to_numpy(), name=dim)
 
 
+def _typed(value: pd.DataFrame | float, declaration: ms.Parameter) -> pd.DataFrame | float:
+    dtype = int if declaration.dtype == 'int' else float
+    if not isinstance(value, pd.DataFrame):
+        return dtype(value)
+    return value.astype({'value': dtype})
+
+
 def _dense(
     name: str,
     frame: pd.DataFrame,
     default: float,
     declaration: ms.Parameter,
     coords: dict[str, pd.Index],
-) -> xr.DataArray:
+) -> pd.DataFrame | float:
     """One parameter over exactly its declared dims, every missing row its default.
 
     otoole names a parameter's index columns after sets, so a repeated set (the
     two ends of a route) arrives twice under one name. The columns are matched to
     the spec's dims by position.
     """
-    dims = declaration.dims
-    frame_coords = [coords[d] for d in dims]
-    dtype = int if declaration.dtype == 'int' else float
+    dims = list(declaration.dims)
+    if not frame.empty and frame.index.nlevels != len(dims):
+        raise ValueError(f"parameter '{name}' arrives over {list(frame.index.names)}, and the spec declares it over {dims}")
+    if not dims:
+        return _typed(default, declaration)
+    full = pd.MultiIndex.from_product([coords[d] for d in dims], names=dims)
     if frame.empty:
-        shape = [len(c) for c in frame_coords]
-        return xr.DataArray(np.full(shape, default, dtype=dtype), coords=dict(zip(dims, frame_coords, strict=True)), dims=list(dims))
-    if frame.index.nlevels != len(dims):
-        raise ValueError(
-            f"parameter '{name}' arrives over {list(frame.index.names)}, and the spec declares it over {list(dims)}"
-        )
-    series = frame['VALUE'].copy()
-    series.index = series.index.set_names(list(dims))
-    series.index = pd.MultiIndex.from_arrays(
-        [series.index.get_level_values(d).astype(coords[d].dtype) for d in dims], names=list(dims)
-    ) if len(dims) > 1 else pd.Index(series.index.astype(coords[dims[0]].dtype), name=dims[0])
-    full = pd.MultiIndex.from_product(frame_coords, names=list(dims)) if len(dims) > 1 else frame_coords[0]
-    unknown = series.index.difference(full)
-    if len(unknown):
-        raise ValueError(f"parameter '{name}' has rows at labels no set declares, e.g. {unknown[:3].tolist()}")
-    series = series.reindex(full, fill_value=default).astype(dtype)
-    array = xr.DataArray.from_series(series) if len(dims) > 1 else xr.DataArray(series)
-    return array.reindex({d: coords[d] for d in dims}).transpose(*dims)
+        series = pd.Series(default, index=full, dtype=float)
+    else:
+        levels = [frame.index.get_level_values(i).astype(coords[d].dtype) for i, d in enumerate(dims)]
+        rows = pd.Series(frame['VALUE'].to_numpy(dtype=float), index=pd.MultiIndex.from_arrays(levels, names=dims))
+        unknown = rows.index.difference(full)
+        if len(unknown):
+            raise ValueError(f"parameter '{name}' has rows at labels no set declares, e.g. {unknown[:3].tolist()}")
+        series = rows.reindex(full, fill_value=default)
+    if series.isna().any():
+        raise ValueError(f"parameter '{name}' holds NaN, e.g. at {series[series.isna()].index[:3].tolist()}")
+    return _typed(series.reset_index(name='value'), declaration)

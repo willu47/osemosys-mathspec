@@ -1,8 +1,8 @@
 # osemosys-mathspec
 
 OSeMOSYS with its formulation kept as [mathspec](https://mathspec.readthedocs.io)
-fragments, one per OSeMOSYS block, merged into one spec, the model built and
-solved with [linopy](https://github.com/PyPSA/linopy),
+fragments, one per OSeMOSYS block, merged into one spec, the model built
+and solved with [specsolve](https://github.com/fluxopt/specsolve),
 and the data read and written in every OSeMOSYS format by
 [otoole](https://github.com/OSeMOSYS/otoole).
 
@@ -18,27 +18,24 @@ From Python:
 ```python
 from osemosys_mathspec import run
 
-result = run('config.yaml', 'csv', 'data/', to_format='excel', to_path='results.xlsx')
-result.objective, result.model  # the linopy model, solved
+solved = run('config.yaml', 'csv', 'data/', to_format='excel', to_path='results.xlsx')
+solved.objective, solved.result  # specsolve's Result: status, primal values
 ```
 
 ## How it fits together
 
 ```
-otoole.read ──▶ bridge/inputs.py ──▶ engine/check.py ──▶ engine/build.py ──▶ linopy solve
-  (csv, excel,    dense defaults,       spec assumptions      spec.program →          │
-   datafile)      data prep             on the data           linopy model            ▼
-otoole.write ◀── otoole ResultsPackage ◀── bridge/results.py ◀──────────── solution
+otoole.read ──▶ bridge/inputs.py ──▶ specsolve.solve(spec, sources)
+  (csv, excel,    dense defaults,       assumptions held, model built,
+   datafile)      data prep → sources   HiGHS / Gurobi / Xpress          │
+otoole.write ◀── otoole ResultsPackage ◀── bridge/results.py ◀── Result ◀┘
 ```
 
 | Path | What it holds |
 |---|---|
 | `src/osemosys_mathspec/spec/` | The formulation — OSeMOSYS_2017_11_08, translated from `osemosys.txt`, one fragment per block. `api.load_spec()` merges them; `osemosys.md` renders the merge |
-| `bridge/inputs.py` | otoole's frames to dense xarray arrays, **every** parameter filled with its otoole default |
+| `bridge/inputs.py` | otoole's frames to specsolve sources: tidy frames, **every** parameter filled with its otoole default |
 | `bridge/prep.py` | The parameters the spec marks as data prep: `YearsSinceStart`, `YearsUntilEnd`, `DailyTimeBracketCount`, `DiscountRateIdv` where otoole has none, and the `TradeReverse` relation |
-| `engine/evaluate.py` | A generic evaluator of mathspec program nodes. It knows mathspec, not OSeMOSYS |
-| `engine/build.py` | Variables, constraints and objective added to a linopy model |
-| `engine/check.py` | The spec's `assumptions:` (the MathProg `check` statements), held against the data before the build |
 | `bridge/results.py` | Solved variables as otoole results. otoole's ResultsPackage calculates any other result the config lists |
 
 ## The spec in fragments
@@ -73,34 +70,29 @@ uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_mar
 - **Every otoole default is filled in.** mathspec refuses a missing parameter row
   by default. OSeMOSYS reads the default instead, and in SIMPLICITY `OperationalLifeStorage` (default 0, no rows) decides
   which salvage-value rows exist.
-- **Absence is tracked by the engine.** A masked variable, the vacated edge of a
-  `shift` and a coordinate a relation does not map remove the row. Inside a sum
-  they remove one summand. linopy has no such notion, so every evaluated value
-  carries a `present` mask.
-- **A non-finite coefficient is refused.** NaN from parameter arithmetic (such as
-  0/0), and `±inf` next to a variable, are recorded as invalid. A constraint that
-  keeps a row there, or an objective that reads one, raises an error rather than
-  handing it to the solver. Elsewhere `±inf` is a value: an infinite bound leaves
-  that side open. NaN in a parameter is refused when the data is attached.
+- **specsolve builds the model.** It tracks absence (a masked variable, a vacated
+  `shift` edge, an unmapped relation row removes the row, or one summand of a sum),
+  holds the data to the spec's `assumptions:` (the MathProg `check` statements),
+  and refuses NaN data and a non-finite coefficient in a kept row with a `DataError`.
+  A zero discount rate is refused, since `CapitalRecoveryFactor` divides by it, as
+  `osemosys.txt` does.
 - **A window of 0 is empty.** `sum_back(..., window=OperationalLife)` with a life of
   0 accumulates nothing, as MathProg's `sum{yy: 0 <= y-yy < 0}` does.
 - **Years, seasons and day types must be consecutive integers**, because the spec
   reads the previous one by position. The bridge refuses a gap.
 
-## What the engine does not build yet
+## Operators
 
-`sum(by=)`, `shift` with `by=`, `edge='wrap'` or a named offset, `sum_back` with
-`by=` or `edge='wrap'`, `at` joining on key columns or opening axes to sum,
-`position(by=)`, and relation, count and joined tests and condition references in a
-`where:`. Each raises
-`NotImplementedError` by name. The OSeMOSYS spec uses none of them.
+Which mathspec operators are supported is specsolve's concern; the OSeMOSYS spec
+uses `shift`, `sum_back`, `position()`, `at(...)` over a relation, `cases:` and
+`where:` masks.
 
 ## Tests
 
-`uv run pytest` runs the operators on hand-checkable specs, the bridge, the
-fragments (each loads alone, the merge has no advice and renders as `osemosys.md`,
-the merge without each optional block resolves and reads SIMPLICITY's data), and SIMPLICITY and UTOPIA end to end against GLPK's objective
-(relative tolerance 1e-6). The SIMPLICITY data is CC-BY-4.0. See `tests/fixtures/simplicity/ATTRIBUTION.md`.
+`uv run pytest` runs the bridge, the fragments (each loads alone, the merge has no
+advice and renders as `osemosys.md`, the merge without each optional block resolves
+and reads SIMPLICITY's data), and SIMPLICITY and UTOPIA end to end against GLPK's
+objective (relative tolerance 1e-6). The SIMPLICITY data is CC-BY-4.0. See `tests/fixtures/simplicity/ATTRIBUTION.md`.
 The UTOPIA reference is in `tests/fixtures/utopia/REFERENCE.md`.
 
 `tests/features/` states OSeMOSYS behaviour in Gherkin, one feature per block: demand
