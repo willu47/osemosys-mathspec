@@ -5,9 +5,9 @@ description = "OSeMOSYS with its formulation in mathspec fragments, solved with 
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "mathspec==0.4.0",
+    "mathspec==0.5.0a1",
     "otoole>=1.1.5",
-    "specsolve==0.13.0",
+    "specsolve @ git+https://github.com/fluxopt/specsolve@3b60f9e3f29702fe89bd699aee6c6dca8072e82a",
 ]
 
 [project.scripts]
@@ -30,3 +30,6 @@ dev = [
     "pytest-bdd>=9.0.0",
     "pytest-xdist>=3.8.0",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true

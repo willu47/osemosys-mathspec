@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-OSeMOSYS (an energy system optimisation model) whose formulation lives in [mathspec](https://mathspec.readthedocs.io) YAML fragments, one per OSeMOSYS block, merged into one spec. [specsolve](https://github.com/fluxopt/specsolve) (pinned `==0.13.0`) builds and solves that spec. [otoole](https://github.com/OSeMOSYS/otoole) reads the input data and writes the results. `README.md` holds the modelling decisions.
+OSeMOSYS (an energy system optimisation model) whose formulation lives in [mathspec](https://mathspec.readthedocs.io) YAML fragments, one per OSeMOSYS block, merged into one spec. [specsolve](https://github.com/fluxopt/specsolve) (pinned to a `main` commit after 0.13.0, the first to support mathspec 0.5) builds and solves that spec. [otoole](https://github.com/OSeMOSYS/otoole) reads the input data and writes the results. `README.md` holds the modelling decisions.
 
 ## Commands
 
@@ -40,7 +40,7 @@ otoole.write ◀─ otoole ResultsPackage ◀─ bridge/results.py ◀─ specso
 - A fragment cannot divide by, or raise to the power of, an expression it reads under `given:` ([mathspec#862](https://github.com/energy-models/mathspec/issues/862)). So E5 writes `DiscountFactorMid` out in full, and `DiscountFactorMid` lives in `07_cost.yaml` with the one block that divides by it.
 - `osemosys.md` is a rendering of the merged spec. Regenerate it after a spec change.
 - The spec's `assumptions:` are the MathProg `check` statements. specsolve holds the data to them before the build and raises `DataError` naming the broken one.
-- `mathspec` is pinned to `0.4.0`. `shift`, `sum_back` and `position()` need an ordered dimension, so `YEAR`, `SEASON`, `DAYTYPE` and `DAILYTIMEBRACKET` are declared `ordered: true`. An expression cannot read a dimension's coordinates, so `YearsSinceStart` and `YearsUntilEnd` are data prep. The discounting (`DiscountFactor`, `CapitalRecoveryFactor`, `PvAnnuity`, the salvage-value factors) is spec arithmetic on `(1 + rate)`, as `osemosys.txt` writes it, since mathspec accepts a sum as a power base or divisor.
+- `mathspec` is pinned to `0.5.0a1`, which sorts every `dims` by name. `shift`, `sum_back` and `position()` need an ordered dimension, so `YEAR`, `SEASON`, `DAYTYPE` and `DAILYTIMEBRACKET` are declared `ordered: true`. An expression cannot read a dimension's coordinates, so `YearsSinceStart` and `YearsUntilEnd` are data prep. The discounting (`DiscountFactor`, `CapitalRecoveryFactor`, `PvAnnuity`, the salvage-value factors) is spec arithmetic on `(1 + rate)`, as `osemosys.txt` writes it, since mathspec accepts a sum as a power base or divisor.
 - The spec is not in `python -m mathspec canonical` form. `python -m mathspec diff a.yaml b.yaml` compares two specs in that form. Do not overwrite a fragment with `canonical -o`: it reorders the file and drops all its comments.
 
 ### specsolve: knows mathspec, not OSeMOSYS
