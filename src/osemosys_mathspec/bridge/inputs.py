@@ -9,6 +9,7 @@ GLPK sees.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Callable
 
 import pandas as pd
@@ -98,19 +99,19 @@ def _dense(
 
     otoole names a parameter's index columns after sets, so a repeated set (the
     two ends of a route) arrives twice under one name. The columns are matched to
-    the spec's dims by position.
+    the spec's dims by name, a repeated one by `spec_dims`.
     """
     dims = list(declaration.dims)
-    if not frame.empty and frame.index.nlevels != len(dims):
-        raise ValueError(f"parameter '{name}' arrives over {list(frame.index.names)}, and the spec declares it over {dims}")
     if not dims:
         return _typed(default, declaration)
     full = pd.MultiIndex.from_product([coords[d] for d in dims], names=dims)
     if frame.empty:
         series = pd.Series(default, index=full, dtype=float)
     else:
-        levels = [frame.index.get_level_values(i).astype(coords[d].dtype) for i, d in enumerate(dims)]
-        rows = pd.Series(frame['VALUE'].to_numpy(dtype=float), index=pd.MultiIndex.from_arrays(levels, names=dims))
+        names = spec_dims(list(frame.index.names), declaration.dims, name)
+        levels = [frame.index.get_level_values(i).astype(coords[d].dtype) for i, d in enumerate(names)]
+        rows = pd.Series(frame['VALUE'].to_numpy(dtype=float), index=pd.MultiIndex.from_arrays(levels, names=names))
+        rows = rows.reorder_levels(dims)
         unknown = rows.index.difference(full)
         if len(unknown):
             raise ValueError(f"parameter '{name}' has rows at labels no set declares, e.g. {unknown[:3].tolist()}")
@@ -118,3 +119,16 @@ def _dense(
     if series.isna().any():
         raise ValueError(f"parameter '{name}' holds NaN, e.g. at {series[series.isna()].index[:3].tolist()}")
     return _typed(series.reset_index(name='value'), declaration)
+
+
+def spec_dims(indices: list[str], dims: tuple[str, ...], name: str) -> list[str]:
+    """otoole's index names as the spec's dims: a set named twice is the set, then its alias."""
+    seen: Counter[str] = Counter()
+    aliases = {source: alias for alias, source in SET_ALIASES.items()}
+    spec = []
+    for index in indices:
+        seen[index] += 1
+        spec.append(index if seen[index] == 1 else aliases.get(index, index))
+    if sorted(spec) != sorted(dims):
+        raise ValueError(f"'{name}' arrives over {indices} in otoole, and the spec declares it over {list(dims)}")
+    return spec

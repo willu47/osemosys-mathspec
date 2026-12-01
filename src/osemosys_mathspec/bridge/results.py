@@ -7,7 +7,6 @@ those variables and the inputs, as it does for a solver's result file.
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import Any
 
 import pandas as pd
@@ -15,7 +14,7 @@ from mathspec import program as ms
 from otoole.results.results import ReadResults
 from specsolve.types import Result
 
-from osemosys_mathspec.bridge.inputs import SET_ALIASES
+from osemosys_mathspec.bridge.inputs import spec_dims
 
 
 class ReadSolved(ReadResults):
@@ -41,7 +40,7 @@ def solved_variables(result: Result, program: ms.Program, user_config: dict[str,
         if details['type'] != 'result' or name not in program.variables:
             continue
         indices = details['indices']
-        dims = _spec_dims(indices, program.variables[name].dims, name)
+        dims = spec_dims(indices, program.variables[name].dims, name)
         solution = result.to_pandas(name)
         solution = solution[solution['value'] != 0].set_index(dims)['value']
         frames[name] = solution.rename_axis(indices).to_frame('VALUE')
@@ -58,15 +57,3 @@ def to_otoole(
     available = solved_variables(result, program, user_config)
     return ReadSolved(user_config, available).read(None, input_data=inputs)
 
-
-def _spec_dims(indices: list[str], dims: tuple[str, ...], name: str) -> list[str]:
-    """otoole's index names as the spec's dims: a set named twice is the set, then its alias."""
-    seen: Counter[str] = Counter()
-    aliases = {source: alias for alias, source in SET_ALIASES.items()}
-    spec = []
-    for index in indices:
-        seen[index] += 1
-        spec.append(index if seen[index] == 1 else aliases.get(index, index))
-    if sorted(spec) != sorted(dims):
-        raise ValueError(f"result '{name}' is indexed by {indices} in the otoole config, and the spec declares {list(dims)}")
-    return spec
