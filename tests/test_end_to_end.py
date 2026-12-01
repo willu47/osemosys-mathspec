@@ -8,7 +8,7 @@ import mathspec
 import otoole
 import pandas as pd
 import pytest
-from mathspec.advising import advice
+from mathspec import advice
 
 from osemosys_mathspec import SPEC_PATH, load_spec, run
 from osemosys_mathspec.bridge.inputs import from_otoole

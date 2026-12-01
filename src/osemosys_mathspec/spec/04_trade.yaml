@@ -10,6 +10,7 @@ dimensions:
   FUEL: {}
   YEAR:
     dtype: int
+    ordered: true
 
 relations:
   TradeReverse:
@@ -59,7 +60,7 @@ constraints:
     dims: [REGION, _REGION, TIMESLICE, FUEL, YEAR]
     where: "TradeRoute != 0"
     expression: >-
-      Trade == -at(Trade, by=TradeReverse, over=[reverse_region, reverse_partner], into=[REGION, _REGION])
+      Trade == -at(Trade, by=TradeReverse[reverse_region, reverse_partner])
 
   # ------------------------------------------------------ Energy balance B
   EBb3_EnergyBalanceEachYear3:

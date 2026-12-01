@@ -6,6 +6,7 @@ dimensions:
   MODE_OF_OPERATION: {}
   YEAR:
     dtype: int
+    ordered: true
 
 given:
   parameters:

@@ -20,7 +20,7 @@ def check_assumptions(program: ms.Program, evaluator: Evaluator) -> list[str]:
     """One message per assumption the data breaks, naming the first coordinates it fails at."""
     failures = []
     for name, assumption in program.assumptions.items():
-        holds = evaluator.predicate(assumption.predicate.root)
+        holds = evaluator.predicate(assumption.holds.root)
         applies = evaluator.mask(assumption.where)
         broken = applies & ~holds
         if not broken.any():

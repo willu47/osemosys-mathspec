@@ -68,7 +68,7 @@ def _bound(evaluator: Evaluator, node: ms.Expression | None, open_side: float) -
     return term.value
 
 
-def _add_variable(model: linopy.Model, evaluator: Evaluator, name: str, declaration: ms.VariableDeclaration) -> None:
+def _add_variable(model: linopy.Model, evaluator: Evaluator, name: str, declaration: ms.Variable) -> None:
     frame = _frame(evaluator.data, declaration.dims)
     mask = (frame & evaluator.mask(declaration.where)).transpose(*declaration.dims)
     evaluator.variable_masks[name] = mask
@@ -85,9 +85,7 @@ def _add_variable(model: linopy.Model, evaluator: Evaluator, name: str, declarat
     )
 
 
-def _add_constraint(
-    model: linopy.Model, evaluator: Evaluator, name: str, declaration: ms.ConstraintDeclaration
-) -> None:
+def _add_constraint(model: linopy.Model, evaluator: Evaluator, name: str, declaration: ms.Constraint) -> None:
     lhs = evaluator.expression(declaration.lhs)
     rhs = evaluator.expression(declaration.rhs)
     body = terms.add(lhs, terms.negate(rhs))

@@ -7,15 +7,19 @@ dimensions:
   MODE_OF_OPERATION: {}
   YEAR:
     dtype: int
+    ordered: true
   SEASON:
     description: seasons, consecutive integers in their chronological order
     dtype: int
+    ordered: true
   DAYTYPE:
     description: day types, consecutive integers in their chronological order
     dtype: int
+    ordered: true
   DAILYTIMEBRACKET:
     description: the brackets a day is divided into, integers in their chronological order
     dtype: int
+    ordered: true
   STORAGE:
     description: storage facilities
 

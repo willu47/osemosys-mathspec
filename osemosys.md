@@ -175,11 +175,532 @@ OSeMOSYS 2017\_11\_08, the Open Source energy MOdelling SYStem, translated from 
 | $`\mathit{DiscountedCostByRegion}`$ | `DiscountedCostByRegion` over $`\mathcal{R} \times \mathcal{Y}`$ — the discounted cost of every technology in the region in the year, with every cost another fragment adds to it |
 | $`\mathit{DiscountedCostOfEmissionsPenalty}`$ | `DiscountedCostOfEmissionsPenalty` over $`\mathcal{R} \times \mathcal{T} \times \mathcal{Y}`$ — the discounted emissions penalty of a technology, a cost of the year |
 
-Upright is what the data supplies — a parameter such as $`\mathrm{YearSplit}`$, a coordinate map, a label — and italic is what the solver chooses, such as $`\mathit{RateOfDemand}`$. An index is italic too, being what a quantifier chooses, and a set is script.
+#### Notation
 
-$`\mathrm{pos}(t)`$ denotes where index $`t`$ sits along its dimension's own order — the order `shift` steps along, not the order labels sort in — counted from $`0`$. The index itself stays the coordinate, so $`t`$ compares against labels and $`\mathrm{pos}(t)`$ against positions.
+| Symbol | Meaning |
+|---|---|
+| $`\mathrm{pos}(t)`$ | `position()` — the position of $`t`$, counted from $`0`$; $`t`$ is the label |
+| $`\lvert \mathcal{T} \rvert`$ | the size of $`\mathcal{T}`$; $`\lvert \mathcal{T} \rvert - 1`$ is the last position |
 
-$`\lvert \mathcal{T} \rvert`$ denotes the size of the set being counted along, and a position counted from the end prints against it — $`\lvert \mathcal{T} \rvert - 1`$ is the last position, one less than the size because the first is $`0`$.
+#### Variable domains
+
+**`RateOfDemand`**
+
+```math
+\mathit{RateOfDemand}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`NumberOfNewTechnologyUnits`**
+
+```math
+\mathit{NumberOfNewTechnologyUnits}_{r,t,y} \ge 0, \mathit{NumberOfNewTechnologyUnits}_{r,t,y} \in \mathbb{Z} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y} \,:\, \mathrm{CapacityOfOneTechnologyUnit}_{r,t,y} \neq 0
+```
+
+**`NewCapacity`**
+
+```math
+\mathit{NewCapacity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`AccumulatedNewCapacity`**
+
+```math
+\mathit{AccumulatedNewCapacity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`TotalCapacityAnnual`**
+
+```math
+\mathit{TotalCapacityAnnual}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`RateOfActivity`**
+
+```math
+\mathit{RateOfActivity}_{r,i,t,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ y \in \mathcal{Y}
+```
+
+**`RateOfTotalActivity`**
+
+```math
+\mathit{RateOfTotalActivity}_{r,t,i,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ i \in \mathcal{I},\ y \in \mathcal{Y}
+```
+
+**`Demand`**
+
+```math
+\mathit{Demand}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`RateOfProductionByTechnologyByMode`**
+
+```math
+\mathit{RateOfProductionByTechnologyByMode}_{r,i,t,m,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ f \in \mathcal{F},\ y \in \mathcal{Y} \,:\, \mathrm{OutputActivityRatio}_{r,t,f,m,y} \neq 0
+```
+
+**`RateOfProductionByTechnology`**
+
+```math
+\mathit{RateOfProductionByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`RateOfProduction`**
+
+```math
+\mathit{RateOfProduction}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`Production`**
+
+```math
+\mathit{Production}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`RateOfUseByTechnologyByMode`**
+
+```math
+\mathit{RateOfUseByTechnologyByMode}_{r,i,t,m,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ f \in \mathcal{F},\ y \in \mathcal{Y} \,:\, \mathrm{InputActivityRatio}_{r,t,f,m,y} \neq 0
+```
+
+**`RateOfUseByTechnology`**
+
+```math
+\mathit{RateOfUseByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`RateOfUse`**
+
+```math
+\mathit{RateOfUse}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`Use`**
+
+```math
+\mathit{Use}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`ProductionAnnual`**
+
+```math
+\mathit{ProductionAnnual}_{r,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`UseAnnual`**
+
+```math
+\mathit{UseAnnual}_{r,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`Trade`**
+
+```math
+\mathit{Trade}_{r,e,i,f,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ e \in \mathcal{E},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`TradeAnnual`**
+
+```math
+\mathit{TradeAnnual}_{r,e,f,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ e \in \mathcal{E},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`TotalAnnualTechnologyActivityByMode`**
+
+```math
+\mathit{TotalAnnualTechnologyActivityByMode}_{r,t,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ m \in \mathcal{M},\ y \in \mathcal{Y}
+```
+
+**`ProductionByTechnology`**
+
+```math
+\mathit{ProductionByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`UseByTechnology`**
+
+```math
+\mathit{UseByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`ModelPeriodCostByRegion`**
+
+```math
+\mathit{ModelPeriodCostByRegion}_{r} \ge 0 \qquad \forall\, r \in \mathcal{R}
+```
+
+**`RateOfStorageCharge`**
+
+```math
+\mathit{RateOfStorageCharge}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
+```
+
+**`RateOfStorageDischarge`**
+
+```math
+\mathit{RateOfStorageDischarge}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
+```
+
+**`NetChargeWithinYear`**
+
+```math
+\mathit{NetChargeWithinYear}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
+```
+
+**`NetChargeWithinDay`**
+
+```math
+\mathit{NetChargeWithinDay}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelYearStart`**
+
+```math
+\mathit{StorageLevelYearStart}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelYearFinish`**
+
+```math
+\mathit{StorageLevelYearFinish}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelSeasonStart`**
+
+```math
+\mathit{StorageLevelSeasonStart}_{r,o,s,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelDayTypeStart`**
+
+```math
+\mathit{StorageLevelDayTypeStart}_{r,o,s,d,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelDayTypeFinish`**
+
+```math
+\mathit{StorageLevelDayTypeFinish}_{r,o,s,d,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
+```
+
+**`StorageLowerLimit`**
+
+```math
+\mathit{StorageLowerLimit}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`StorageUpperLimit`**
+
+```math
+\mathit{StorageUpperLimit}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`AccumulatedNewStorageCapacity`**
+
+```math
+\mathit{AccumulatedNewStorageCapacity}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`NewStorageCapacity`**
+
+```math
+\mathit{NewStorageCapacity}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`CapitalInvestmentStorage`**
+
+```math
+\mathit{CapitalInvestmentStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`DiscountedCapitalInvestmentStorage`**
+
+```math
+\mathit{DiscountedCapitalInvestmentStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`SalvageValueStorage`**
+
+```math
+\mathit{SalvageValueStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`DiscountedSalvageValueStorage`**
+
+```math
+\mathit{DiscountedSalvageValueStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`TotalDiscountedStorageCost`**
+
+```math
+\mathit{TotalDiscountedStorageCost}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`CapitalInvestment`**
+
+```math
+\mathit{CapitalInvestment}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`DiscountedCapitalInvestment`**
+
+```math
+\mathit{DiscountedCapitalInvestment}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`SalvageValue`**
+
+```math
+\mathit{SalvageValue}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`DiscountedSalvageValue`**
+
+```math
+\mathit{DiscountedSalvageValue}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`OperatingCost`**
+
+```math
+\mathit{OperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`DiscountedOperatingCost`**
+
+```math
+\mathit{DiscountedOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`AnnualVariableOperatingCost`**
+
+```math
+\mathit{AnnualVariableOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`AnnualFixedOperatingCost`**
+
+```math
+\mathit{AnnualFixedOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`TotalDiscountedCostByTechnology`**
+
+```math
+\mathit{TotalDiscountedCostByTechnology}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`TotalDiscountedCost`**
+
+```math
+\mathit{TotalDiscountedCost}_{r,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`TotalTechnologyAnnualActivity`**
+
+```math
+\mathit{TotalTechnologyAnnualActivity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`TotalTechnologyModelPeriodActivity`**
+
+```math
+\mathit{TotalTechnologyModelPeriodActivity}_{r,t} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
+```
+
+**`TotalCapacityInReserveMargin`**
+
+```math
+\mathit{TotalCapacityInReserveMargin}_{r,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`DemandNeedingReserveMargin`**
+
+```math
+\mathit{DemandNeedingReserveMargin}_{r,i,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ y \in \mathcal{Y}
+```
+
+**`ProductionByTechnologyAnnual`**
+
+```math
+\mathit{ProductionByTechnologyAnnual}_{r,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`UseByTechnologyAnnual`**
+
+```math
+\mathit{UseByTechnologyAnnual}_{r,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`TotalREProductionAnnual`**
+
+```math
+\mathit{TotalREProductionAnnual}_{r,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`RETotalProductionOfTargetFuelAnnual`**
+
+```math
+\mathit{RETotalProductionOfTargetFuelAnnual}_{r,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`AnnualTechnologyEmissionByMode`**
+
+```math
+\mathit{AnnualTechnologyEmissionByMode}_{r,t,n,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ m \in \mathcal{M},\ y \in \mathcal{Y}
+```
+
+**`AnnualTechnologyEmission`**
+
+```math
+\mathit{AnnualTechnologyEmission}_{r,t,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ y \in \mathcal{Y}
+```
+
+**`AnnualTechnologyEmissionPenaltyByEmission`**
+
+```math
+\mathit{AnnualTechnologyEmissionPenaltyByEmission}_{r,t,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ y \in \mathcal{Y}
+```
+
+**`AnnualTechnologyEmissionsPenalty`**
+
+```math
+\mathit{AnnualTechnologyEmissionsPenalty}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`DiscountedTechnologyEmissionsPenalty`**
+
+```math
+\mathit{DiscountedTechnologyEmissionsPenalty}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`AnnualEmissions`**
+
+```math
+\mathit{AnnualEmissions}_{r,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ n \in \mathcal{N},\ y \in \mathcal{Y}
+```
+
+**`ModelPeriodEmissions`**
+
+```math
+\mathit{ModelPeriodEmissions}_{r,n} \ge 0 \qquad \forall\, r \in \mathcal{R},\ n \in \mathcal{N}
+```
+
+#### Definitions
+
+**`OutflowEachTS`**
+
+```math
+\mathit{OutflowEachTS}_{r,i,f,y} = \mathit{Demand}_{r,i,f,y} + \mathit{Use}_{r,i,f,y} + \mathit{OutflowEachTSOfTrade}_{r,i,f,y} \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`OutflowAnnual`**
+
+```math
+\mathit{OutflowAnnual}_{r,f,y} = \mathit{UseAnnual}_{r,f,y} + \mathrm{AccumulatedAnnualDemand}_{r,f,y} + \mathit{OutflowAnnualOfTrade}_{r,f,y} \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`OutflowEachTSOfTrade`**
+
+```math
+\mathit{OutflowEachTSOfTrade}_{r,i,f,y} = \sum_{e \in \mathcal{E}} \mathit{Trade}_{r,e,i,f,y} \cdot \mathrm{TradeRoute}_{r,e,f,y} \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`OutflowAnnualOfTrade`**
+
+```math
+\mathit{OutflowAnnualOfTrade}_{r,f,y} = \sum_{e \in \mathcal{E}} \mathit{TradeAnnual}_{r,e,f,y} \cdot \mathrm{TradeRoute}_{r,e,f,y} \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
+```
+
+**`DiscountFactorStorage`**
+
+```math
+\mathrm{DiscountFactorStorage}_{r,o,y} = \left( 1 + \mathrm{DiscountRateStorage}_{r,o} \right)^{\mathrm{YearsSinceStart}_{y}} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`DiscountFactorMidStorage`**
+
+```math
+\mathrm{DiscountFactorMidStorage}_{r,o,y} = \left( 1 + \mathrm{DiscountRateStorage}_{r,o} \right)^{\mathrm{YearsSinceStart}_{y} + 0.5} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`DiscountedCostOfStorage`**
+
+```math
+\mathit{DiscountedCostOfStorage}_{r,y} = \sum_{o \in \mathcal{O}} \mathit{TotalDiscountedStorageCost}_{r,o,y} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelYearStartCarried`**
+
+```math
+\mathit{StorageLevelYearStartCarried}_{r,o,y} = \begin{cases} \mathrm{StorageLevelStart}_{r,o} & \text{if } \mathrm{pos}(y) = 0 \\ \mathit{StorageLevelYearStart}_{r,o,y - 1} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \sum_{s \in \mathcal{S}} \mathit{NetChargeWithinYear}_{r,o,s,d,a,y - 1} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelYearFinishCarried`**
+
+```math
+\mathit{StorageLevelYearFinishCarried}_{r,o,y} = \begin{cases} \mathit{StorageLevelYearStart}_{r,o,y} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \sum_{s \in \mathcal{S}} \mathit{NetChargeWithinYear}_{r,o,s,d,a,y} & \text{if } \mathrm{pos}(y) = \lvert \mathcal{Y} \rvert - 1 \\ \mathit{StorageLevelYearStart}_{r,o,y + 1} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelSeasonStartCarried`**
+
+```math
+\mathit{StorageLevelSeasonStartCarried}_{r,o,s,y} = \begin{cases} \mathit{StorageLevelYearStart}_{r,o,y} & \text{if } \mathrm{pos}(s) = 0 \\ \mathit{StorageLevelSeasonStart}_{r,o,s - 1,y} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \mathit{NetChargeWithinYear}_{r,o,s - 1,d,a,y} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelDayTypeStartCarried`**
+
+```math
+\mathit{StorageLevelDayTypeStartCarried}_{r,o,s,d,y} = \begin{cases} \mathit{StorageLevelSeasonStart}_{r,o,s,y} & \text{if } \mathrm{pos}(d) = 0 \\ \mathit{StorageLevelDayTypeStart}_{r,o,s,d - 1,y} + \sum_{a \in \mathcal{A}} \mathit{NetChargeWithinDay}_{r,o,s,d - 1,a,y} \cdot \mathrm{DaysInDayType}_{s,d - 1,y} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
+```
+
+**`StorageLevelDayTypeFinishCarried`**
+
+```math
+\mathit{StorageLevelDayTypeFinishCarried}_{r,o,s,d,y} = \begin{cases} \mathit{StorageLevelYearFinish}_{r,o,y} & \text{if } \mathrm{pos}(s) = \lvert \mathcal{S} \rvert - 1 \wedge \mathrm{pos}(d) = \lvert \mathcal{D} \rvert - 1 \\ \mathit{StorageLevelSeasonStart}_{r,o,s + 1,y} & \text{if } \mathrm{pos}(s) \neq \lvert \mathcal{S} \rvert - 1 \wedge \mathrm{pos}(d) = \lvert \mathcal{D} \rvert - 1 \\ \mathit{StorageLevelDayTypeFinish}_{r,o,s,d + 1,y} - \left( \sum_{a \in \mathcal{A}} \mathit{NetChargeWithinDay}_{r,o,s,d + 1,a,y} \cdot \mathrm{DaysInDayType}_{s,d + 1,y} \right) & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
+```
+
+**`DiscountFactor`**
+
+```math
+\mathrm{DiscountFactor}_{r,y} = \left( 1 + \mathrm{DiscountRate}_{r} \right)^{\mathrm{YearsSinceStart}_{y}} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`DiscountFactorMid`**
+
+```math
+\mathrm{DiscountFactorMid}_{r,y} = \left( 1 + \mathrm{DiscountRate}_{r} \right)^{\mathrm{YearsSinceStart}_{y} + 0.5} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`CapitalRecoveryFactor`**
+
+```math
+\mathrm{CapitalRecoveryFactor}_{r,t} = \frac{1 - \left( 1 + \mathrm{DiscountRateIdv}_{r,t} \right)^{-1}}{1 - \left( 1 + \mathrm{DiscountRateIdv}_{r,t} \right)^{-\mathrm{OperationalLife}_{r,t}}} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
+```
+
+**`PvAnnuity`**
+
+```math
+\mathrm{PvAnnuity}_{r,t} = \frac{\left( 1 - \left( 1 + \mathrm{DiscountRate}_{r} \right)^{-\mathrm{OperationalLife}_{r,t}} \right) \cdot \left( 1 + \mathrm{DiscountRate}_{r} \right)}{\mathrm{DiscountRate}_{r}} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
+```
+
+**`DiscountedCostByTechnology`**
+
+```math
+\mathit{DiscountedCostByTechnology}_{r,t,y} = \mathit{DiscountedOperatingCost}_{r,t,y} + \mathit{DiscountedCapitalInvestment}_{r,t,y} - \mathit{DiscountedSalvageValue}_{r,t,y} + \mathit{DiscountedCostOfEmissionsPenalty}_{r,t,y} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
+
+**`DiscountedCostByRegion`**
+
+```math
+\mathit{DiscountedCostByRegion}_{r,y} = \sum_{t \in \mathcal{T}} \mathit{TotalDiscountedCostByTechnology}_{r,t,y} + \mathit{DiscountedCostOfStorage}_{r,y} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
+```
+
+**`DiscountedCostOfEmissionsPenalty`**
+
+```math
+\mathit{DiscountedCostOfEmissionsPenalty}_{r,t,y} = \mathit{DiscountedTechnologyEmissionsPenalty}_{r,t,y} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
+```
 
 #### Objective
 
@@ -751,526 +1272,6 @@ $`\lvert \mathcal{T} \rvert`$ denotes the size of the set being counted along, a
 
 ```math
 \mathit{ModelPeriodEmissions}_{r,n} \le \mathrm{ModelPeriodEmissionLimit}_{r,n} \qquad \forall\, r \in \mathcal{R},\ n \in \mathcal{N} \,:\, \mathrm{ModelPeriodEmissionLimit}_{r,n} \neq -1
-```
-
-#### Definitions
-
-**`OutflowEachTS`**
-
-```math
-\mathit{OutflowEachTS}_{r,i,f,y} = \mathit{Demand}_{r,i,f,y} + \mathit{Use}_{r,i,f,y} + \mathit{OutflowEachTSOfTrade}_{r,i,f,y} \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`OutflowAnnual`**
-
-```math
-\mathit{OutflowAnnual}_{r,f,y} = \mathit{UseAnnual}_{r,f,y} + \mathrm{AccumulatedAnnualDemand}_{r,f,y} + \mathit{OutflowAnnualOfTrade}_{r,f,y} \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`OutflowEachTSOfTrade`**
-
-```math
-\mathit{OutflowEachTSOfTrade}_{r,i,f,y} = \sum_{e \in \mathcal{E}} \mathit{Trade}_{r,e,i,f,y} \cdot \mathrm{TradeRoute}_{r,e,f,y} \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`OutflowAnnualOfTrade`**
-
-```math
-\mathit{OutflowAnnualOfTrade}_{r,f,y} = \sum_{e \in \mathcal{E}} \mathit{TradeAnnual}_{r,e,f,y} \cdot \mathrm{TradeRoute}_{r,e,f,y} \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`DiscountFactorStorage`**
-
-```math
-\mathrm{DiscountFactorStorage}_{r,o,y} = \left( 1 + \mathrm{DiscountRateStorage}_{r,o} \right)^{\mathrm{YearsSinceStart}_{y}} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`DiscountFactorMidStorage`**
-
-```math
-\mathrm{DiscountFactorMidStorage}_{r,o,y} = \left( 1 + \mathrm{DiscountRateStorage}_{r,o} \right)^{\mathrm{YearsSinceStart}_{y} + 0.5} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`DiscountedCostOfStorage`**
-
-```math
-\mathit{DiscountedCostOfStorage}_{r,y} = \sum_{o \in \mathcal{O}} \mathit{TotalDiscountedStorageCost}_{r,o,y} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelYearStartCarried`**
-
-```math
-\mathit{StorageLevelYearStartCarried}_{r,o,y} = \begin{cases} \mathrm{StorageLevelStart}_{r,o} & \text{if } \mathrm{pos}(y) = 0 \\ \mathit{StorageLevelYearStart}_{r,o,y - 1} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \sum_{s \in \mathcal{S}} \mathit{NetChargeWithinYear}_{r,o,s,d,a,y - 1} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelYearFinishCarried`**
-
-```math
-\mathit{StorageLevelYearFinishCarried}_{r,o,y} = \begin{cases} \mathit{StorageLevelYearStart}_{r,o,y} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \sum_{s \in \mathcal{S}} \mathit{NetChargeWithinYear}_{r,o,s,d,a,y} & \text{if } \mathrm{pos}(y) = \lvert \mathcal{Y} \rvert - 1 \\ \mathit{StorageLevelYearStart}_{r,o,y + 1} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelSeasonStartCarried`**
-
-```math
-\mathit{StorageLevelSeasonStartCarried}_{r,o,s,y} = \begin{cases} \mathit{StorageLevelYearStart}_{r,o,y} & \text{if } \mathrm{pos}(s) = 0 \\ \mathit{StorageLevelSeasonStart}_{r,o,s - 1,y} + \sum_{a \in \mathcal{A}} \sum_{d \in \mathcal{D}} \mathit{NetChargeWithinYear}_{r,o,s - 1,d,a,y} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelDayTypeStartCarried`**
-
-```math
-\mathit{StorageLevelDayTypeStartCarried}_{r,o,s,d,y} = \begin{cases} \mathit{StorageLevelSeasonStart}_{r,o,s,y} & \text{if } \mathrm{pos}(d) = 0 \\ \mathit{StorageLevelDayTypeStart}_{r,o,s,d - 1,y} + \sum_{a \in \mathcal{A}} \mathit{NetChargeWithinDay}_{r,o,s,d - 1,a,y} \cdot \mathrm{DaysInDayType}_{s,d - 1,y} & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelDayTypeFinishCarried`**
-
-```math
-\mathit{StorageLevelDayTypeFinishCarried}_{r,o,s,d,y} = \begin{cases} \mathit{StorageLevelYearFinish}_{r,o,y} & \text{if } \mathrm{pos}(s) = \lvert \mathcal{S} \rvert - 1 \wedge \mathrm{pos}(d) = \lvert \mathcal{D} \rvert - 1 \\ \mathit{StorageLevelSeasonStart}_{r,o,s + 1,y} & \text{if } \mathrm{pos}(s) \neq \lvert \mathcal{S} \rvert - 1 \wedge \mathrm{pos}(d) = \lvert \mathcal{D} \rvert - 1 \\ \mathit{StorageLevelDayTypeFinish}_{r,o,s,d + 1,y} - \left( \sum_{a \in \mathcal{A}} \mathit{NetChargeWithinDay}_{r,o,s,d + 1,a,y} \cdot \mathrm{DaysInDayType}_{s,d + 1,y} \right) & \text{otherwise} \end{cases} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
-```
-
-**`DiscountFactor`**
-
-```math
-\mathrm{DiscountFactor}_{r,y} = \left( 1 + \mathrm{DiscountRate}_{r} \right)^{\mathrm{YearsSinceStart}_{y}} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`DiscountFactorMid`**
-
-```math
-\mathrm{DiscountFactorMid}_{r,y} = \left( 1 + \mathrm{DiscountRate}_{r} \right)^{\mathrm{YearsSinceStart}_{y} + 0.5} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`CapitalRecoveryFactor`**
-
-```math
-\mathrm{CapitalRecoveryFactor}_{r,t} = \frac{1 - \left( 1 + \mathrm{DiscountRateIdv}_{r,t} \right)^{-1}}{1 - \left( 1 + \mathrm{DiscountRateIdv}_{r,t} \right)^{-\mathrm{OperationalLife}_{r,t}}} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
-```
-
-**`PvAnnuity`**
-
-```math
-\mathrm{PvAnnuity}_{r,t} = \frac{\left( 1 - \left( 1 + \mathrm{DiscountRate}_{r} \right)^{-\mathrm{OperationalLife}_{r,t}} \right) \cdot \left( 1 + \mathrm{DiscountRate}_{r} \right)}{\mathrm{DiscountRate}_{r}} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
-```
-
-**`DiscountedCostByTechnology`**
-
-```math
-\mathit{DiscountedCostByTechnology}_{r,t,y} = \mathit{DiscountedOperatingCost}_{r,t,y} + \mathit{DiscountedCapitalInvestment}_{r,t,y} - \mathit{DiscountedSalvageValue}_{r,t,y} + \mathit{DiscountedCostOfEmissionsPenalty}_{r,t,y} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`DiscountedCostByRegion`**
-
-```math
-\mathit{DiscountedCostByRegion}_{r,y} = \sum_{t \in \mathcal{T}} \mathit{TotalDiscountedCostByTechnology}_{r,t,y} + \mathit{DiscountedCostOfStorage}_{r,y} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`DiscountedCostOfEmissionsPenalty`**
-
-```math
-\mathit{DiscountedCostOfEmissionsPenalty}_{r,t,y} = \mathit{DiscountedTechnologyEmissionsPenalty}_{r,t,y} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-#### Variable domains
-
-**`RateOfDemand`**
-
-```math
-\mathit{RateOfDemand}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`NumberOfNewTechnologyUnits`**
-
-```math
-\mathit{NumberOfNewTechnologyUnits}_{r,t,y} \ge 0, \mathit{NumberOfNewTechnologyUnits}_{r,t,y} \in \mathbb{Z} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y} \,:\, \mathrm{CapacityOfOneTechnologyUnit}_{r,t,y} \neq 0
-```
-
-**`NewCapacity`**
-
-```math
-\mathit{NewCapacity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`AccumulatedNewCapacity`**
-
-```math
-\mathit{AccumulatedNewCapacity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`TotalCapacityAnnual`**
-
-```math
-\mathit{TotalCapacityAnnual}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`RateOfActivity`**
-
-```math
-\mathit{RateOfActivity}_{r,i,t,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ y \in \mathcal{Y}
-```
-
-**`RateOfTotalActivity`**
-
-```math
-\mathit{RateOfTotalActivity}_{r,t,i,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ i \in \mathcal{I},\ y \in \mathcal{Y}
-```
-
-**`Demand`**
-
-```math
-\mathit{Demand}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`RateOfProductionByTechnologyByMode`**
-
-```math
-\mathit{RateOfProductionByTechnologyByMode}_{r,i,t,m,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ f \in \mathcal{F},\ y \in \mathcal{Y} \,:\, \mathrm{OutputActivityRatio}_{r,t,f,m,y} \neq 0
-```
-
-**`RateOfProductionByTechnology`**
-
-```math
-\mathit{RateOfProductionByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`RateOfProduction`**
-
-```math
-\mathit{RateOfProduction}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`Production`**
-
-```math
-\mathit{Production}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`RateOfUseByTechnologyByMode`**
-
-```math
-\mathit{RateOfUseByTechnologyByMode}_{r,i,t,m,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ m \in \mathcal{M},\ f \in \mathcal{F},\ y \in \mathcal{Y} \,:\, \mathrm{InputActivityRatio}_{r,t,f,m,y} \neq 0
-```
-
-**`RateOfUseByTechnology`**
-
-```math
-\mathit{RateOfUseByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`RateOfUse`**
-
-```math
-\mathit{RateOfUse}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`Use`**
-
-```math
-\mathit{Use}_{r,i,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`ProductionAnnual`**
-
-```math
-\mathit{ProductionAnnual}_{r,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`UseAnnual`**
-
-```math
-\mathit{UseAnnual}_{r,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`Trade`**
-
-```math
-\mathit{Trade}_{r,e,i,f,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ e \in \mathcal{E},\ i \in \mathcal{I},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`TradeAnnual`**
-
-```math
-\mathit{TradeAnnual}_{r,e,f,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ e \in \mathcal{E},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`TotalAnnualTechnologyActivityByMode`**
-
-```math
-\mathit{TotalAnnualTechnologyActivityByMode}_{r,t,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ m \in \mathcal{M},\ y \in \mathcal{Y}
-```
-
-**`ProductionByTechnology`**
-
-```math
-\mathit{ProductionByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`UseByTechnology`**
-
-```math
-\mathit{UseByTechnology}_{r,i,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`ModelPeriodCostByRegion`**
-
-```math
-\mathit{ModelPeriodCostByRegion}_{r} \ge 0 \qquad \forall\, r \in \mathcal{R}
-```
-
-**`RateOfStorageCharge`**
-
-```math
-\mathit{RateOfStorageCharge}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
-```
-
-**`RateOfStorageDischarge`**
-
-```math
-\mathit{RateOfStorageDischarge}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
-```
-
-**`NetChargeWithinYear`**
-
-```math
-\mathit{NetChargeWithinYear}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
-```
-
-**`NetChargeWithinDay`**
-
-```math
-\mathit{NetChargeWithinDay}_{r,o,s,d,a,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ a \in \mathcal{A},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelYearStart`**
-
-```math
-\mathit{StorageLevelYearStart}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelYearFinish`**
-
-```math
-\mathit{StorageLevelYearFinish}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelSeasonStart`**
-
-```math
-\mathit{StorageLevelSeasonStart}_{r,o,s,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelDayTypeStart`**
-
-```math
-\mathit{StorageLevelDayTypeStart}_{r,o,s,d,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
-```
-
-**`StorageLevelDayTypeFinish`**
-
-```math
-\mathit{StorageLevelDayTypeFinish}_{r,o,s,d,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ s \in \mathcal{S},\ d \in \mathcal{D},\ y \in \mathcal{Y}
-```
-
-**`StorageLowerLimit`**
-
-```math
-\mathit{StorageLowerLimit}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`StorageUpperLimit`**
-
-```math
-\mathit{StorageUpperLimit}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`AccumulatedNewStorageCapacity`**
-
-```math
-\mathit{AccumulatedNewStorageCapacity}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`NewStorageCapacity`**
-
-```math
-\mathit{NewStorageCapacity}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`CapitalInvestmentStorage`**
-
-```math
-\mathit{CapitalInvestmentStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`DiscountedCapitalInvestmentStorage`**
-
-```math
-\mathit{DiscountedCapitalInvestmentStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`SalvageValueStorage`**
-
-```math
-\mathit{SalvageValueStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`DiscountedSalvageValueStorage`**
-
-```math
-\mathit{DiscountedSalvageValueStorage}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`TotalDiscountedStorageCost`**
-
-```math
-\mathit{TotalDiscountedStorageCost}_{r,o,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ o \in \mathcal{O},\ y \in \mathcal{Y}
-```
-
-**`CapitalInvestment`**
-
-```math
-\mathit{CapitalInvestment}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`DiscountedCapitalInvestment`**
-
-```math
-\mathit{DiscountedCapitalInvestment}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`SalvageValue`**
-
-```math
-\mathit{SalvageValue}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`DiscountedSalvageValue`**
-
-```math
-\mathit{DiscountedSalvageValue}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`OperatingCost`**
-
-```math
-\mathit{OperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`DiscountedOperatingCost`**
-
-```math
-\mathit{DiscountedOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`AnnualVariableOperatingCost`**
-
-```math
-\mathit{AnnualVariableOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`AnnualFixedOperatingCost`**
-
-```math
-\mathit{AnnualFixedOperatingCost}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`TotalDiscountedCostByTechnology`**
-
-```math
-\mathit{TotalDiscountedCostByTechnology}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`TotalDiscountedCost`**
-
-```math
-\mathit{TotalDiscountedCost}_{r,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`TotalTechnologyAnnualActivity`**
-
-```math
-\mathit{TotalTechnologyAnnualActivity}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`TotalTechnologyModelPeriodActivity`**
-
-```math
-\mathit{TotalTechnologyModelPeriodActivity}_{r,t} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T}
-```
-
-**`TotalCapacityInReserveMargin`**
-
-```math
-\mathit{TotalCapacityInReserveMargin}_{r,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`DemandNeedingReserveMargin`**
-
-```math
-\mathit{DemandNeedingReserveMargin}_{r,i,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ i \in \mathcal{I},\ y \in \mathcal{Y}
-```
-
-**`ProductionByTechnologyAnnual`**
-
-```math
-\mathit{ProductionByTechnologyAnnual}_{r,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`UseByTechnologyAnnual`**
-
-```math
-\mathit{UseByTechnologyAnnual}_{r,t,f,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ f \in \mathcal{F},\ y \in \mathcal{Y}
-```
-
-**`TotalREProductionAnnual`**
-
-```math
-\mathit{TotalREProductionAnnual}_{r,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`RETotalProductionOfTargetFuelAnnual`**
-
-```math
-\mathit{RETotalProductionOfTargetFuelAnnual}_{r,y} \in \mathbb{R} \qquad \forall\, r \in \mathcal{R},\ y \in \mathcal{Y}
-```
-
-**`AnnualTechnologyEmissionByMode`**
-
-```math
-\mathit{AnnualTechnologyEmissionByMode}_{r,t,n,m,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ m \in \mathcal{M},\ y \in \mathcal{Y}
-```
-
-**`AnnualTechnologyEmission`**
-
-```math
-\mathit{AnnualTechnologyEmission}_{r,t,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ y \in \mathcal{Y}
-```
-
-**`AnnualTechnologyEmissionPenaltyByEmission`**
-
-```math
-\mathit{AnnualTechnologyEmissionPenaltyByEmission}_{r,t,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ n \in \mathcal{N},\ y \in \mathcal{Y}
-```
-
-**`AnnualTechnologyEmissionsPenalty`**
-
-```math
-\mathit{AnnualTechnologyEmissionsPenalty}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`DiscountedTechnologyEmissionsPenalty`**
-
-```math
-\mathit{DiscountedTechnologyEmissionsPenalty}_{r,t,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ t \in \mathcal{T},\ y \in \mathcal{Y}
-```
-
-**`AnnualEmissions`**
-
-```math
-\mathit{AnnualEmissions}_{r,n,y} \ge 0 \qquad \forall\, r \in \mathcal{R},\ n \in \mathcal{N},\ y \in \mathcal{Y}
-```
-
-**`ModelPeriodEmissions`**
-
-```math
-\mathit{ModelPeriodEmissions}_{r,n} \ge 0 \qquad \forall\, r \in \mathcal{R},\ n \in \mathcal{N}
 ```
 
 #### Assumptions

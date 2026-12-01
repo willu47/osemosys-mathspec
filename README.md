@@ -70,9 +70,8 @@ uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_mar
 
 ## Decisions worth knowing
 
-- **Every otoole default is filled in.** In mathspec a missing parameter row is 0 in
-  arithmetic and *false* in a `where:` comparison. OSeMOSYS reads the default
-  instead, and in SIMPLICITY `OperationalLifeStorage` (default 0, no rows) decides
+- **Every otoole default is filled in.** mathspec refuses a missing parameter row
+  by default. OSeMOSYS reads the default instead, and in SIMPLICITY `OperationalLifeStorage` (default 0, no rows) decides
   which salvage-value rows exist.
 - **Absence is tracked by the engine.** A masked variable, the vacated edge of a
   `shift` and a coordinate a relation does not map remove the row. Inside a sum
@@ -91,8 +90,9 @@ uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_mar
 ## What the engine does not build yet
 
 `sum(by=)`, `shift` with `by=`, `edge='wrap'` or a named offset, `sum_back` with
-`by=` or `edge='wrap'`, `at` joining on further key columns, `position(by=)`, and
-relation, count and pulled-back tests in a `where:`. Each raises
+`by=` or `edge='wrap'`, `at` joining on key columns or opening axes to sum,
+`position(by=)`, and relation, count and joined tests and condition references in a
+`where:`. Each raises
 `NotImplementedError` by name. The OSeMOSYS spec uses none of them.
 
 ## Tests

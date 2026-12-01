@@ -8,6 +8,7 @@ dimensions:
     description: the modes a technology runs in, each with its own input and output ratios
   YEAR:
     dtype: int
+    ordered: true
 
 given:
   parameters:

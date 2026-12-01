@@ -16,7 +16,7 @@ uv run osemosys run csv tests/fixtures/simplicity/data tests/fixtures/simplicity
     --to-path results/ --solver highs      # expect objective 4497.31967
 
 uv run python -m mathspec check src/osemosys_mathspec/spec/06_storage.yaml   # one fragment; only `given` notes
-uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.advising.advice(o.load_spec()))"   # the merge; must be ()
+uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.advice(o.load_spec()))"   # the merge; must be ()
 uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_markdown(o.load_spec()), end='')" > osemosys.md
 ```
 
@@ -40,8 +40,8 @@ otoole.write ◀─ otoole ResultsPackage ◀─ bridge/results.py ◀───�
 - A fragment cannot divide by, or raise to the power of, an expression it reads under `given:` ([mathspec#862](https://github.com/energy-models/mathspec/issues/862)). So E5 writes `DiscountFactorMid` out in full, and `DiscountFactorMid` lives in `07_cost.yaml` with the one block that divides by it.
 - `osemosys.md` is a rendering of the merged spec. Regenerate it after a spec change.
 - The spec's `assumptions:` are the MathProg `check` statements. `engine/check.py` evaluates them against the data before the build.
-- `mathspec` is pinned to `0.2.1`. An expression cannot read a dimension's coordinates, so `YearsSinceStart` and `YearsUntilEnd` are data prep. The discounting (`DiscountFactor`, `CapitalRecoveryFactor`, `PvAnnuity`, the salvage-value factors) is spec arithmetic on `(1 + rate)`, as `osemosys.txt` writes it, since 0.2.1 accepts a sum as a power base or divisor.
-- The spec is not in `python -m mathspec canonical` form, so `canonical --check` fails on it. Do not run `canonical --write`: it reorders the file and drops all its comments.
+- `mathspec` is pinned to `0.4.0`. `shift`, `sum_back` and `position()` need an ordered dimension, so `YEAR`, `SEASON`, `DAYTYPE` and `DAILYTIMEBRACKET` are declared `ordered: true`. An expression cannot read a dimension's coordinates, so `YearsSinceStart` and `YearsUntilEnd` are data prep. The discounting (`DiscountFactor`, `CapitalRecoveryFactor`, `PvAnnuity`, the salvage-value factors) is spec arithmetic on `(1 + rate)`, as `osemosys.txt` writes it, since mathspec accepts a sum as a power base or divisor.
+- The spec is not in `python -m mathspec canonical` form. `python -m mathspec diff a.yaml b.yaml` compares two specs in that form. Do not overwrite a fragment with `canonical -o`: it reorders the file and drops all its comments.
 
 ### Engine (`engine/`): knows mathspec, not OSeMOSYS
 
@@ -55,7 +55,7 @@ otoole.write ◀─ otoole ResultsPackage ◀─ bridge/results.py ◀───�
 
 ### Bridge (`bridge/`): knows otoole and OSeMOSYS
 
-- `inputs.from_otoole` makes every parameter dense over its declared dims and fills every missing row with its otoole default. This matters because mathspec reads a missing row as 0, or as false in `where:`, but OSeMOSYS reads the default.
+- `inputs.from_otoole` makes every parameter dense over its declared dims and fills every missing row with its otoole default. This matters because mathspec refuses a missing row by default, but OSeMOSYS reads the default.
 - Data-prep parameters (`YearsSinceStart`, `YearsUntilEnd`, `DailyTimeBracketCount`, `DiscountRateIdv`) are derived in `prep.py` and registered, in dependency order, in the `DERIVED` dict in `inputs.py`. A `DERIVED` entry applies only where otoole supplies the parameter neither rows nor a default, which is how `DiscountRateIdv` falls back to `DiscountRate`. A new data-prep parameter needs three things: a spec declaration, a function in `prep.py`, and a `DERIVED` entry.
 - `_REGION` is the far end of a trade route. `SET_ALIASES` maps it to otoole's `REGION`. otoole names both columns `REGION`, so `results._spec_dims` maps a repeated index name back to its alias by position.
 - `TradeReverse` is the only relation. `prep.trade_reverse` builds it.

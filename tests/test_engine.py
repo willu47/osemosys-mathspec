@@ -29,7 +29,7 @@ def over(values, **coords) -> xr.DataArray:
 
 def test_sum_back_with_a_named_window_and_an_empty_one():
     spec = {
-        'dimensions': {'tech': {}, 'year': {'dtype': 'int'}},
+        'dimensions': {'tech': {}, 'year': {'dtype': 'int', 'ordered': True}},
         'parameters': {'built': {'dims': ['tech', 'year']}, 'life': {'dims': ['tech'], 'dtype': 'int'}},
         'variables': {
             'build': {'dims': ['tech', 'year'], 'bounds': {'lower': 'built', 'upper': 'built'}},
@@ -50,7 +50,7 @@ def test_sum_back_with_a_named_window_and_an_empty_one():
 
 def test_a_bare_shift_drops_the_row_at_the_vacated_edge():
     spec = {
-        'dimensions': {'year': {'dtype': 'int'}},
+        'dimensions': {'year': {'dtype': 'int', 'ordered': True}},
         'variables': {'x': {'dims': ['year'], 'bounds': {'lower': 0}}},
         'constraints': {'grows': {'dims': ['year'], 'expression': 'x >= shift(x, along=year, offset=1) + 1'}},
         'objective': {'sense': 'minimize', 'expression': 'sum(x)'},
@@ -60,28 +60,39 @@ def test_a_bare_shift_drops_the_row_at_the_vacated_edge():
     assert int((model.constraints['grows'].labels != -1).sum()) == 2
 
 
-def test_at_through_a_relation_reads_the_transpose():
-    spec = {
-        'dimensions': {'r': {}, 'rr': {}},
-        'relations': {'reverse': {'key': ['r', 'rr'], 'values': {'back_r': 'r', 'back_rr': 'rr'}}},
-        'parameters': {'p': {'dims': ['r', 'rr']}},
-        'variables': {'q': {'dims': ['r', 'rr']}},
-        'constraints': {
-            'mirror': {'dims': ['r', 'rr'], 'expression': 'q == at(p, by=reverse, over=[back_r, back_rr], into=[r, rr])'}
-        },
-        'objective': {'sense': 'minimize', 'expression': 'sum(q)'},
-    }
+MIRROR = {
+    'dimensions': {'r': {}, 'rr': {}},
+    'relations': {'reverse': {'key': ['r', 'rr'], 'values': {'back_r': 'r', 'back_rr': 'rr'}}},
+    'parameters': {'p': {'dims': ['r', 'rr']}},
+    'variables': {'q': {'dims': ['r', 'rr']}},
+    'constraints': {'mirror': {'dims': ['r', 'rr'], 'expression': 'q == at(p, by=reverse[back_r, back_rr])'}},
+    'objective': {'sense': 'minimize', 'expression': 'sum(q)'},
+}
+
+
+def mirror_data() -> ModelData:
     r, rr = pd.Index(['A', 'B'], name='r'), pd.Index(['A', 'B'], name='rr')
     pairs = pd.MultiIndex.from_product([r, rr]).to_frame(index=False, name=['r', 'rr'])
     pairs['back_r'], pairs['back_rr'] = pairs['rr'], pairs['r']
-    p = over([[1.0, 2.0], [3.0, 4.0]], r=r, rr=rr)
-    model = solve(spec, ModelData({'r': r, 'rr': rr}, {'p': p}, {'reverse': pairs}))
-    np.testing.assert_allclose(model.variables['q'].solution, p.T.values)
+    return ModelData({'r': r, 'rr': rr}, {'p': over([[1.0, 2.0], [3.0, 4.0]], r=r, rr=rr)}, {'reverse': pairs})
+
+
+def test_at_through_a_relation_reads_the_transpose():
+    data = mirror_data()
+    model = solve(MIRROR, data)
+    np.testing.assert_allclose(model.variables['q'].solution, data.parameters['p'].T.values)
+
+
+def test_a_relation_short_of_a_key_row_is_refused():
+    data = mirror_data()
+    data.relations['reverse'] = data.relations['reverse'].iloc[1:]
+    with pytest.raises(ValueError, match="relation 'reverse' has no row for key"):
+        build(mathspec.to_spec(MIRROR).program, data)
 
 
 def test_cases_seed_the_first_position_and_carry_the_rest():
     spec = {
-        'dimensions': {'year': {'dtype': 'int'}},
+        'dimensions': {'year': {'dtype': 'int', 'ordered': True}},
         'parameters': {'start': {'dims': []}, 'inflow': {'dims': ['year']}},
         'variables': {'level': {'dims': ['year']}},
         'expressions': {

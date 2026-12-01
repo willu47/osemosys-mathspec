@@ -1,10 +1,10 @@
 """otoole's input data in, the engine's ModelData out.
 
 otoole returns sets as one-column frames and parameters as frames indexed by
-their index names, with the defaults held apart. mathspec reads a missing
-parameter row as 0 in arithmetic and as false in a where comparison, where
-OSeMOSYS reads the default. So every parameter is filled densely with its
-otoole default, and the spec then sees what GLPK sees.
+their index names, with the defaults held apart. mathspec refuses a missing
+parameter row, where OSeMOSYS reads the default. So every parameter is filled
+densely with its otoole default, none is missing, and the spec then sees what
+GLPK sees.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _dense(
     name: str,
     frame: pd.DataFrame,
     default: float,
-    declaration: ms.ParameterDeclaration,
+    declaration: ms.Parameter,
     coords: dict[str, pd.Index],
 ) -> xr.DataArray:
     """One parameter over exactly its declared dims, every missing row its default.

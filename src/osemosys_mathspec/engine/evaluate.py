@@ -70,11 +70,11 @@ class Evaluator:
         match node:
             case ms.Constant(value):
                 return Term.constant(value)
-            case ms.Parameter(name):
+            case ms.ParameterReference(name):
                 return Term.data(self.data.parameters[name].astype(float))
-            case ms.Variable(name):
+            case ms.VariableReference(name):
                 return self._variable(name)
-            case ms.Named(name, body):
+            case ms.ExpressionReference(name, body):
                 if name not in self._named:
                     self._named[name] = self.expression(body)
                 return self._named[name]
@@ -94,11 +94,11 @@ class Evaluator:
                 return self._translate(node)
             case ms.WindowSum():
                 return self._window_sum(node)
-            case ms.Pullback(operand, direction):
-                return self._pullback(self.expression(operand), direction)
+            case ms.Join(operand, columns):
+                return self._join(self.expression(operand), columns)
             case ms.Cases(regions):
                 return self._cases(regions)
-            case ms.GroupSum() | ms.Dual():
+            case ms.Dual():
                 raise NotImplementedError(f'{type(node).__name__} is not supported by this engine yet')
             case _:
                 assert_never(node)
@@ -106,14 +106,16 @@ class Evaluator:
     def _variable(self, name: str) -> Term:
         declaration = self.program.variables[name]
         mask = self.variable_masks.get(name, TRUE)
-        present = TRUE if declaration.absence == 'zero' else mask
+        present = TRUE if declaration.missing == 'neutral' else mask
         return Term(self.variables[name], present)
 
-    def _sum(self, term: Term, over: tuple[str, ...]) -> Term:
+    def _sum(self, term: Term, over: tuple[ms.Axis, ...]) -> Term:
         # An absent summand is one fewer; the row stands. An invalid one poisons the sum.
+        if any(axis.column is not None for axis in over):
+            raise NotImplementedError('sum over a relation column (sum(by=)) is not supported yet')
         value = term.zeroed()
         invalid = term.invalid
-        for dim in over:
+        for dim in (axis.dimension for axis in over):
             value = value.sum(dim)
             if dim in invalid.dims:
                 invalid = invalid.any(dim)
@@ -166,30 +168,34 @@ class Evaluator:
             return Term.constant(0.0)
         return total
 
-    def _pullback(self, term: Term, direction: ms.Direction) -> Term:
-        """``at``: read the operand at the coordinates the relation's consumed columns hold, landing on its key.
+    def _join(self, term: Term, columns: ms.JoinColumns) -> Term:
+        """``at``: read the operand at the coordinates the relation's joined columns hold, landing on its key.
 
         The read indexes into temporary dimension names and renames them after,
         because xarray's vectorised indexing mis-reads an indexer that reuses
         the name of a dimension it indexes (which a transpose such as
         TradeReverse does).
         """
-        if direction.joined:
-            raise NotImplementedError('at() joining on other key columns is not supported yet')
-        table = self.data.relations[direction.name]
-        produced = direction.produced_dims
-        consumed = direction.consumed_dims
+        if columns.kept or set(columns.grouped) != set(columns.relation.key):
+            raise NotImplementedError('at() joining on key columns, or opening axes to sum, is not supported yet')
+        table = self.data.relations[columns.name]
+        produced = columns.grouped_dims
+        consumed = columns.joined_dims
         tmp = {d: f'__at_{d}' for d in produced}
         index = pd.MultiIndex.from_product([self.data.coords[d] for d in produced], names=produced)
-        rows = table.set_index(list(direction.produced)).reindex(index)
+        rows = table.set_index(list(columns.grouped)).reindex(index)
         exists = rows.notna().all(axis=1)
+        if columns.relation.missing == 'refused' and not exists.all():
+            raise ValueError(
+                f"relation '{columns.name}' has no row for key {exists.index[~exists][:3].tolist()}, which it refuses"
+            )
 
         def unstacked(values: np.ndarray) -> xr.DataArray:
             flat = xr.DataArray(values, dims=['__row'], coords={'__row': index})
             return flat.unstack('__row').transpose(*produced)
 
         indexers = {}
-        for role, dim in zip(direction.consumed, consumed, strict=True):
+        for role, dim in zip(columns.joined, consumed, strict=True):
             labels = rows[role].where(exists, self.data.coords[dim][0])
             indexers[dim] = unstacked(self.data.coords[dim].get_indexer(labels)).rename(tmp)
         back = {v: k for k, v in tmp.items()}
@@ -228,7 +234,7 @@ class Evaluator:
     def mask(self, mask: ms.Mask | None) -> xr.DataArray:
         return TRUE if mask is None else self.predicate(mask.root)
 
-    def predicate(self, node: ms.Predicate) -> xr.DataArray:
+    def predicate(self, node: ms.Condition) -> xr.DataArray:
         match node:
             case ms.BooleanLiteral(value):
                 return xr.DataArray(value)
@@ -256,7 +262,7 @@ class Evaluator:
                 coords = self.data.coords[name]
                 target = position if position >= 0 else len(coords) + position
                 return COMPARE[op](_position(coords, name), target)
-            case ms.TranslatedPredicate(operand, along, offset):
+            case ms.TranslatedCondition(operand, along, offset):
                 inner = self.predicate(operand.root)
                 return _shift_mask(inner, along, offset, self.data.coords[along])
             case (
@@ -264,7 +270,8 @@ class Evaluator:
                 | ms.RelationPairComparison()
                 | ms.RelationDefined()
                 | ms.CountComparison()
-                | ms.PulledBackPredicate()
+                | ms.JoinedCondition()
+                | ms.ConditionReference()
             ):
                 raise NotImplementedError(f'{type(node).__name__} in a where is not supported yet')
             case _:

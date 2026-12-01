@@ -24,6 +24,7 @@ dimensions:
   YEAR:
     description: years of the model period, consecutive integers
     dtype: int
+    ordered: true
 
 parameters:
   # ----------------------------------------------------------------- Global
