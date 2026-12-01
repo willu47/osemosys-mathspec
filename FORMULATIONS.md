@@ -212,10 +212,10 @@ Each is a scenario in `tests/features/formulations.feature`.
 
 | formulation | scenario | what differs |
 |---|---|---|
-| fast | "Fast leaves out the storage salvage credit" | `osemosys_fast.txt` writes `- -` before the storage salvage in its cost and leaves out SI7/SI8, so the salvage solves to 0 and no credit is taken. |
-| fast | "Fast's renewable target leaves out YearSplit on the fuel side" | RE4 sums the target fuels by rate of activity, without `YearSplit`; the renewable side keeps it. |
-| fast | "Fast's salvage ignores the depreciation method" | SV1/SV2 split on the discount rate alone, so `DepreciationMethod` 2 with a positive rate gets the sinking fund instead of straight line. |
-| fast | "Fast reads the current day type in SC2" | SC2 sums the time slices of day type `ld` where long reads `ld-1`. |
+| fast | "Fast leaves out the storage salvage credit" | `osemosys_fast.txt` writes `- -` before the storage salvage in its cost and leaves out SI7/SI8, so the salvage solves to 0 and no credit is taken (OSeMOSYS_GNU_MathProg#106). |
+| fast | "Fast's renewable target leaves out YearSplit on the fuel side" | RE4 sums the target fuels by rate of activity, without `YearSplit`; the renewable side keeps it (OSeMOSYS_GNU_MathProg#113). |
+| fast | "Fast's salvage ignores the depreciation method" | SV1/SV2 split on the discount rate alone, so `DepreciationMethod` 2 with a positive rate gets the sinking fund instead of straight line (OSeMOSYS_GNU_MathProg#104). |
+| fast | "Fast reads the current day type in SC2" | SC2 sums the time slices of day type `ld` where long reads `ld-1` (OSeMOSYS_GNU_MathProg#114). |
 | fast | "Fast drops a mode with no link" | A mode with no input, output, storage or emission link has no activity, so GLPK finds AAC3/TAC3 lower limits on it infeasible. This repo's fast solves it: specsolve builds no row without variable terms (specsolve#2274), so the scenario is a strict xfail on fast. |
 | short, fast | "Short and fast allow a negative emission ratio" | Long's accounting variables are non-negative, which bounds the substituted expressions. |
 | short, fast | "Short and fast refuse demand for a fuel nothing produces" | Long leaves `Production` free for a fuel no technology produces (EBa7), so the demand is met from nothing. |
@@ -227,11 +227,11 @@ Each is a scenario in `tests/features/formulations.feature`.
 
 | dataset | formulation | build | solve |
 |---|---|---|---|
-| simplicity | long | 0.67 | 0.73 |
-| simplicity | short | 0.36 | 0.10 |
-| simplicity | fast | 0.32 | 0.09 |
-| utopia | long | 0.58 | 0.23 |
-| utopia | short | 0.26 | 0.06 |
-| utopia | fast | 0.26 | 0.05 |
+| simplicity | long | 0.65 | 0.70 |
+| simplicity | short | 0.34 | 0.09 |
+| simplicity | fast | 0.30 | 0.09 |
+| utopia | long | 0.59 | 0.23 |
+| utopia | short | 0.28 | 0.06 |
+| utopia | fast | 0.25 | 0.06 |
 
 <!-- end of timings -->

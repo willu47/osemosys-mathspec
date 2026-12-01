@@ -37,23 +37,24 @@ KNOWN_DIFFERENCES = (
         'fast',
         'Fast leaves out the storage salvage credit',
         '`osemosys_fast.txt` writes `- -` before the storage salvage in its cost and leaves out SI7/SI8, '
-        'so the salvage solves to 0 and no credit is taken.',
+        'so the salvage solves to 0 and no credit is taken (OSeMOSYS_GNU_MathProg#106).',
     ),
     (
         'fast',
         "Fast's renewable target leaves out YearSplit on the fuel side",
-        'RE4 sums the target fuels by rate of activity, without `YearSplit`; the renewable side keeps it.',
+        'RE4 sums the target fuels by rate of activity, without `YearSplit`; the renewable side keeps it '
+        '(OSeMOSYS_GNU_MathProg#113).',
     ),
     (
         'fast',
         "Fast's salvage ignores the depreciation method",
         'SV1/SV2 split on the discount rate alone, so `DepreciationMethod` 2 with a positive rate gets '
-        'the sinking fund instead of straight line.',
+        'the sinking fund instead of straight line (OSeMOSYS_GNU_MathProg#104).',
     ),
     (
         'fast',
         'Fast reads the current day type in SC2',
-        'SC2 sums the time slices of day type `ld` where long reads `ld-1`.',
+        'SC2 sums the time slices of day type `ld` where long reads `ld-1` (OSeMOSYS_GNU_MathProg#114).',
     ),
     (
         'fast',

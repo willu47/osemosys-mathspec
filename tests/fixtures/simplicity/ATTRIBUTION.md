@@ -19,7 +19,7 @@ pixi exec -s glpk glpsol -m ../../../osemosys.txt -d simplicity.txt
 
 The short and fast formulations give the same objective. `osemosys_short.txt` (upstream
 `9520268`) has a syntax error at line 372, a continuation of the commented-out Acc4, so
-comment that line out first:
+comment that line out first ([OSeMOSYS_GNU_MathProg#115](https://github.com/OSeMOSYS/OSeMOSYS_GNU_MathProg/issues/115)):
 
 ```bash
 sed '372s/^/#/' ../../../osemosys_short.txt > osemosys_short_glpk.txt

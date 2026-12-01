@@ -6,6 +6,7 @@ Feature: The long, short and fast formulations differ where the data reaches an 
   matched by GLPK on the matching MathProg file.
 
   Scenario: Fast leaves out the storage salvage credit
+    Upstream issue: https://github.com/OSeMOSYS/OSeMOSYS_GNU_MathProg/issues/106
     osemosys_fast.txt:343 writes "- - SalvageValueStorage" in the objective and comments out SI7 and SI8,
     so fast credits no salvage for storage that outlives the model period: 274 against 274 - 140.34 / 1.05.
 
@@ -71,6 +72,7 @@ Feature: The long, short and fast formulations differ where the data reaches an 
     And the objective is 274 for fast
 
   Scenario: Fast's renewable target leaves out YearSplit on the fuel side
+    Upstream issue: https://github.com/OSeMOSYS/OSeMOSYS_GNU_MathProg/issues/113
     osemosys_fast.txt:530 (RE4) sums the tagged fuel rates without YearSplit, so with two half-year
     time slices the target doubles: solar makes 80 of 100 at cost 2 instead of 40.
 
@@ -106,6 +108,7 @@ Feature: The long, short and fast formulations differ where the data reaches an 
     And the objective is 175.6620131 for fast
 
   Scenario: Fast's salvage ignores the depreciation method
+    Upstream issue: https://github.com/OSeMOSYS/OSeMOSYS_GNU_MathProg/issues/104
     osemosys_fast.txt:470-471 (SV1, SV2) pick sinking-fund or straight-line salvage on the discount rate
     alone, so DepreciationMethod 2 with a discount rate gets the sinking fund: 76.80 instead of 75.
 
@@ -257,6 +260,7 @@ Feature: The long, short and fast formulations differ where the data reaches an 
     And the objective is 48.79500365 for short and fast
 
   Scenario: Fast reads the current day type in SC2
+    Upstream issue: https://github.com/OSeMOSYS/OSeMOSYS_GNU_MathProg/issues/114
     SC2 bounds the level within the last day of the previous day type. osemosys_fast.txt:440-441
     read the net charge of the current day type, so fast misses the peak after the charge on the
     last day of day type 1 and builds 0.274 less storage.
