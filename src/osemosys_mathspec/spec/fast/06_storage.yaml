@@ -1,0 +1,383 @@
+description: storage, its charge and discharge, its level at each chronological boundary, and its investment
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  MODE_OF_OPERATION: {}
+  YEAR:
+    dtype: int
+    ordered: true
+  SEASON:
+    description: seasons, consecutive integers in their chronological order
+    dtype: int
+    ordered: true
+  DAYTYPE:
+    description: day types, consecutive integers in their chronological order
+    dtype: int
+    ordered: true
+  DAILYTIMEBRACKET:
+    description: the brackets a day is divided into, integers in their chronological order
+    dtype: int
+    ordered: true
+  STORAGE:
+    description: storage facilities
+
+given:
+  parameters:
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+    TechnologyToStorage: { dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION] }
+    TechnologyFromStorage: { dims: [REGION, TECHNOLOGY, STORAGE, MODE_OF_OPERATION] }
+    YearsSinceStart: { dims: [YEAR] }
+    YearsUntilEnd: { dims: [YEAR] }
+  variables:
+    RateOfActivity: { dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, YEAR] }
+  expressions:
+    TotalDiscountedCost: { dims: [REGION, YEAR] }
+
+parameters:
+  # ----------------------------------------------------------------- Global
+  DiscountRateStorage:
+    description: the discount rate of a storage facility
+    dims: [REGION, STORAGE]
+  DaySplit:
+    description: the fraction of a year one daily time bracket stands for
+    dims: [DAILYTIMEBRACKET, YEAR]
+  Conversionls:
+    description: one where the time slice falls in the season, zero elsewhere
+    dims: [TIMESLICE, SEASON]
+  Conversionld:
+    description: one where the time slice falls on the day type, zero elsewhere
+    dims: [TIMESLICE, DAYTYPE]
+  Conversionlh:
+    description: one where the time slice falls in the daily time bracket, zero elsewhere
+    dims: [TIMESLICE, DAILYTIMEBRACKET]
+  DaysInDayType:
+    description: how many days of the day type one week of the season holds
+    dims: [SEASON, DAYTYPE, YEAR]
+  DailyTimeBracketCount:
+    description: >-
+      how many daily time brackets there are, data prep — the width of a
+      window that reaches back to the first bracket of the day from any other
+    dims: []
+    dtype: int
+
+  # ---------------------------------------------------------------- Storage
+  StorageLevelStart:
+    description: the storage level at the start of the first year
+    dims: [REGION, STORAGE]
+  StorageMaxChargeRate:
+    description: the highest rate the storage charges at
+    dims: [REGION, STORAGE]
+  StorageMaxDischargeRate:
+    description: the highest rate the storage discharges at
+    dims: [REGION, STORAGE]
+  MinStorageCharge:
+    description: the lowest storage level, as a share of the storage's capacity
+    dims: [REGION, STORAGE, YEAR]
+  OperationalLifeStorage:
+    description: the years new storage capacity stays in service
+    dims: [REGION, STORAGE]
+    dtype: int
+  CapitalCostStorage:
+    description: the cost of one unit of new storage capacity
+    dims: [REGION, STORAGE, YEAR]
+  ResidualStorageCapacity:
+    description: storage capacity already installed before the model period
+    dims: [REGION, STORAGE, YEAR]
+
+variables:
+  # ---------------------------------------------------------------- Storage
+  # osemosys_fast.txt:241
+  NewStorageCapacity:
+    description: storage capacity built in the year
+    dims: [REGION, STORAGE, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:242
+  SalvageValueStorage:
+    description: >-
+      what the storage capacity built in the year is still worth at the end of
+      the model period; only SI6 defines it, since fast comments SI7 and SI8 out
+    dims: [REGION, STORAGE, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:243
+  StorageLevelYearStart:
+    description: the storage level at the start of the year
+    dims: [REGION, STORAGE, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:244
+  StorageLevelYearFinish:
+    description: the storage level at the end of the year
+    dims: [REGION, STORAGE, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:245
+  StorageLevelSeasonStart:
+    description: the storage level at the start of the season
+    dims: [REGION, STORAGE, SEASON, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:246
+  StorageLevelDayTypeStart:
+    description: the storage level at the start of the first day of the day type
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:247
+  StorageLevelDayTypeFinish:
+    description: the storage level at the end of the last day of the day type
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    bounds: { lower: 0 }
+
+# Fast sums charge over (m,t) in MODExTECHNOLOGYperSTORAGEto[s], discharge over
+# MODExTECHNOLOGYperSTORAGEfrom[s], and time slices over TIMESLICEofSDB
+# (osemosys_fast.txt:211-219). Outside them the share or a conversion is zero,
+# given the non-negative shares (00_core) and the binary conversions (below), so
+# a sum over every mode, technology and time slice, times the three
+# conversions, is the same sum.
+expressions:
+  DiscountFactorStorage:
+    description: what one unit of storage cost at the start of the year is worth in the first year
+    dims: [REGION, STORAGE, YEAR]
+    expression: (1 + DiscountRateStorage) ** YearsSinceStart
+  DiscountedCapitalInvestmentStorage:
+    description: the cost of the storage capacity built in the year, discounted to the first year, SI5 in osemosys.txt
+    dims: [REGION, STORAGE, YEAR]
+    expression: CapitalCostStorage * NewStorageCapacity / DiscountFactorStorage
+  # var RateOfStorageCharge, osemosys_fast.txt:248
+  RateOfStorageCharge:
+    description: the rate the storage charges at in a daily time bracket
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: >-
+      sum(RateOfActivity * TechnologyToStorage * Conversionls * Conversionld * Conversionlh,
+      over=[TECHNOLOGY, MODE_OF_OPERATION, TIMESLICE])
+  # var RateOfStorageDischarge, osemosys_fast.txt:249
+  RateOfStorageDischarge:
+    description: the rate the storage discharges at in a daily time bracket
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: >-
+      sum(RateOfActivity * TechnologyFromStorage * Conversionls * Conversionld * Conversionlh,
+      over=[TECHNOLOGY, MODE_OF_OPERATION, TIMESLICE])
+  # var NetChargeWithinYear, osemosys_fast.txt:250, as S5 to S9
+  # (osemosys_fast.txt:409, 414, 419) substitute it: each time slice's net rate
+  # times its own YearSplit, `sum_l RA[l] * YearSplit[l]`. The long formulation
+  # multiplies the bracket's summed rate by each slice's YearSplit instead; the
+  # two agree where one time slice falls in each bracket.
+  NetChargeWithinYear:
+    description: the net charge into the storage in a daily time bracket, over the year
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: >-
+      sum(RateOfActivity * (TechnologyToStorage - TechnologyFromStorage) * YearSplit
+      * Conversionls * Conversionld * Conversionlh,
+      over=[TECHNOLOGY, MODE_OF_OPERATION, TIMESLICE])
+  # var NetChargeWithinDay, osemosys_fast.txt:251
+  NetChargeWithinDay:
+    description: the net charge into the storage in a daily time bracket, over one day
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: (RateOfStorageCharge - RateOfStorageDischarge) * DaySplit
+  # var StorageUpperLimit, osemosys_fast.txt:253
+  StorageUpperLimit:
+    description: the highest level the storage may hold, its capacity
+    dims: [REGION, STORAGE, YEAR]
+    expression: sum_back(NewStorageCapacity, along=YEAR, window=OperationalLifeStorage) + ResidualStorageCapacity
+  # var StorageLowerLimit, osemosys_fast.txt:252
+  StorageLowerLimit:
+    description: the lowest level the storage may hold
+    dims: [REGION, STORAGE, YEAR]
+    expression: MinStorageCharge * StorageUpperLimit
+  # The storage term of the objective, osemosys_fast.txt:343-344. Bug F-a: it
+  # reads `- - SalvageValueStorage / ...`, so the discounted salvage value is
+  # added to the cost instead of subtracted.
+  DiscountedCostOfStorage:
+    description: >-
+      the discounted cost of every storage facility in the region in the year,
+      plus, as fast writes it, its discounted salvage value
+    dims: [REGION, YEAR]
+    expression: >-
+      sum(CapitalCostStorage * NewStorageCapacity / DiscountFactorStorage
+      + SalvageValueStorage / (1 + DiscountRateStorage) ** (YearsSinceStart + YearsUntilEnd),
+      over=STORAGE)
+    adds_to: TotalDiscountedCost
+
+  # The storage level carried into each chronological boundary. OSeMOSYS writes
+  # each as an `if ... then ... else` inside one constraint; here each is one
+  # named quantity with a case per branch.
+  StorageLevelYearStartCarried:
+    description: the storage level a year starts with — the initial level, or where the previous year ended
+    dims: [REGION, STORAGE, YEAR]
+    cases:
+      first_year:
+        when: "position(YEAR) == 0"
+        expression: StorageLevelStart
+    otherwise: shift(StorageLevelYearStart + every_storage_period(NetChargeWithinYear), along=YEAR, offset=1)
+  StorageLevelYearFinishCarried:
+    description: the storage level a year ends with — where the next year starts, or the last year's own balance
+    dims: [REGION, STORAGE, YEAR]
+    cases:
+      last_year:
+        when: "position(YEAR) == -1"
+        expression: >-
+          StorageLevelYearStart
+          + every_storage_period(NetChargeWithinYear)
+    otherwise: shift(StorageLevelYearStart, along=YEAR, offset=-1)
+  StorageLevelSeasonStartCarried:
+    description: the storage level a season starts with — where the year starts, or where the previous season ended
+    dims: [REGION, STORAGE, SEASON, YEAR]
+    cases:
+      first_season:
+        when: "position(SEASON) == 0"
+        expression: StorageLevelYearStart
+    otherwise: >-
+      shift(StorageLevelSeasonStart
+      + sum(NetChargeWithinYear, over=[DAYTYPE, DAILYTIMEBRACKET]),
+      along=SEASON, offset=1)
+  StorageLevelDayTypeStartCarried:
+    description: the storage level a day type starts with — where the season starts, or where the previous day type ended
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    cases:
+      first_daytype:
+        when: "position(DAYTYPE) == 0"
+        expression: StorageLevelSeasonStart
+    otherwise: >-
+      shift(StorageLevelDayTypeStart
+      + sum(NetChargeWithinDay * DaysInDayType, over=DAILYTIMEBRACKET),
+      along=DAYTYPE, offset=1)
+  StorageLevelDayTypeFinishCarried:
+    description: >-
+      the storage level a day type ends with — where the year ends after the
+      last day type of the last season, where the next season starts after the
+      last day type of any other, and otherwise the next day type's finish less
+      what that day type charges
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    cases:
+      last_daytype_of_last_season:
+        when: "position(SEASON) == -1 AND position(DAYTYPE) == -1"
+        expression: StorageLevelYearFinish
+      last_daytype_of_season:
+        when: "position(SEASON) != -1 AND position(DAYTYPE) == -1"
+        expression: shift(StorageLevelSeasonStart, along=SEASON, offset=-1)
+    otherwise: >-
+      shift(StorageLevelDayTypeFinish
+      - sum(NetChargeWithinDay * DaysInDayType, over=DAILYTIMEBRACKET),
+      along=DAYTYPE, offset=-1)
+
+macros:
+  brackets_before:
+    description: >-
+      the sum over the daily time brackets strictly before this one —
+      MathProg's `sum{lhlh in DAILYTIMEBRACKET: lh-lhlh>0}`
+    args: [x]
+    template: sum_back(x, along=DAILYTIMEBRACKET, window=DailyTimeBracketCount) - x
+  brackets_after:
+    description: >-
+      the sum over the daily time brackets strictly after this one —
+      MathProg's `sum{lhlh in DAILYTIMEBRACKET: lh-lhlh<0}`
+    args: [x]
+    template: sum(x, over=DAILYTIMEBRACKET) - sum_back(x, along=DAILYTIMEBRACKET, window=DailyTimeBracketCount)
+  every_storage_period:
+    description: a sum over every season, day type and daily time bracket
+    args: [x]
+    template: sum(x, over=[SEASON, DAYTYPE, DAILYTIMEBRACKET])
+
+constraints:
+  # ------------------------------------------------------ Storage equations
+  # osemosys_fast.txt:406
+  S5_and_S6_StorageLevelYearStart:
+    dims: [REGION, STORAGE, YEAR]
+    expression: StorageLevelYearStartCarried == StorageLevelYearStart
+  # osemosys_fast.txt:411
+  S7_and_S8_StorageLevelYearFinish:
+    dims: [REGION, STORAGE, YEAR]
+    expression: StorageLevelYearFinishCarried == StorageLevelYearFinish
+  # osemosys_fast.txt:416
+  S9_and_S10_StorageLevelSeasonStart:
+    dims: [REGION, STORAGE, SEASON, YEAR]
+    expression: StorageLevelSeasonStartCarried == StorageLevelSeasonStart
+  # osemosys_fast.txt:421
+  S11_and_S12_StorageLevelDayTypeStart:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    expression: StorageLevelDayTypeStartCarried == StorageLevelDayTypeStart
+  # osemosys_fast.txt:426
+  S13_and_S14_and_S15_StorageLevelDayTypeFinish:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, YEAR]
+    expression: StorageLevelDayTypeFinishCarried == StorageLevelDayTypeFinish
+
+  # ---------------------------------------------------- Storage constraints
+  # osemosys_fast.txt:436
+  SC1_LowerLimit_BeginningOfDailyTimeBracketOfFirstInstanceOfDayTypeInFirstWeekConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: 0 <= StorageLevelDayTypeStart + brackets_before(NetChargeWithinDay) - StorageLowerLimit
+  # osemosys_fast.txt:438
+  SC1_UpperLimit_BeginningOfDailyTimeBracketOfFirstInstanceOfDayTypeInFirstWeekConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: StorageLevelDayTypeStart + brackets_before(NetChargeWithinDay) - StorageUpperLimit <= 0
+  # osemosys_fast.txt:440. Bug F-e: fast sums the brackets of the day type
+  # itself, TIMESLICEofSDB[ls,ld,lhlh], where the long formulation reads the
+  # previous day type, NetChargeWithinDay[r,s,ls,ld-1,lhlh,y].
+  SC2_LowerLimit_EndOfDailyTimeBracketOfLastInstanceOfDayTypeInFirstWeekConstraint:
+    description: MathProg's `if ld > min(DAYTYPE) then ...` leaves `0 <= 0` at the first day type, so no row stands there
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    where: "position(DAYTYPE) > 0"
+    expression: 0 <= StorageLevelDayTypeStart - brackets_after(NetChargeWithinDay) - StorageLowerLimit
+  # osemosys_fast.txt:441. Bug F-e, as in the lower limit.
+  SC2_UpperLimit_EndOfDailyTimeBracketOfLastInstanceOfDayTypeInFirstWeekConstraint:
+    description: MathProg's `if ld > min(DAYTYPE) then ...` leaves `0 <= 0` at the first day type, so no row stands there
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    where: "position(DAYTYPE) > 0"
+    expression: StorageLevelDayTypeStart - brackets_after(NetChargeWithinDay) - StorageUpperLimit <= 0
+  # osemosys_fast.txt:442
+  SC3_LowerLimit_EndOfDailyTimeBracketOfLastInstanceOfDayTypeInLastWeekConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: 0 <= StorageLevelDayTypeFinish - brackets_after(NetChargeWithinDay) - StorageLowerLimit
+  # osemosys_fast.txt:443
+  SC3_UpperLimit_EndOfDailyTimeBracketOfLastInstanceOfDayTypeInLastWeekConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: StorageLevelDayTypeFinish - brackets_after(NetChargeWithinDay) - StorageUpperLimit <= 0
+  # osemosys_fast.txt:444
+  SC4_LowerLimit_BeginningOfDailyTimeBracketOfFirstInstanceOfDayTypeInLastWeekConstraint:
+    description: MathProg's `if ld > min(DAYTYPE) then ...` leaves `0 <= 0` at the first day type, so no row stands there
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    where: "position(DAYTYPE) > 0"
+    expression: >-
+      0 <= shift(StorageLevelDayTypeFinish, along=DAYTYPE, offset=1)
+      + brackets_before(NetChargeWithinDay)
+      - StorageLowerLimit
+  # osemosys_fast.txt:445
+  SC4_UpperLimit_BeginningOfDailyTimeBracketOfFirstInstanceOfDayTypeInLastWeekConstraint:
+    description: MathProg's `if ld > min(DAYTYPE) then ...` leaves `0 <= 0` at the first day type, so no row stands there
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    where: "position(DAYTYPE) > 0"
+    expression: >-
+      shift(StorageLevelDayTypeFinish, along=DAYTYPE, offset=1)
+      + brackets_before(NetChargeWithinDay)
+      - StorageUpperLimit <= 0
+  # osemosys_fast.txt:446
+  SC5_MaxChargeConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: RateOfStorageCharge <= StorageMaxChargeRate
+  # osemosys_fast.txt:447
+  SC6_MaxDischargeConstraint:
+    dims: [REGION, STORAGE, SEASON, DAYTYPE, DAILYTIMEBRACKET, YEAR]
+    expression: RateOfStorageDischarge <= StorageMaxDischargeRate
+
+  # ---------------------------------------------------- Storage investments
+  # osemosys_fast.txt:451. Bug F-a: SI7 and SI8 (osemosys_fast.txt:452-453) are
+  # commented out, so no row values storage that outlives the model period, and
+  # the objective, which adds the salvage value, holds it at zero.
+  SI6_SalvageValueStorageAtEndOfPeriod1:
+    description: storage that reaches the end of its life within the model period is worth nothing at its end
+    dims: [REGION, STORAGE, YEAR]
+    where: "OperationalLifeStorage <= YearsUntilEnd"
+    expression: 0 == SalvageValueStorage
+
+assumptions:
+  # What this translation reads into the data.
+  operational_life_storage_is_not_negative:
+    description: >-
+      a window of new storage capacity in service spans OperationalLifeStorage
+      years; a life of 0 is an empty window, as in MathProg, where no capacity
+      accumulates
+    holds: "OperationalLifeStorage >= 0"
+  conversion_ls_is_binary:
+    holds: "Conversionls == 0 OR Conversionls == 1"
+  conversion_ld_is_binary:
+    holds: "Conversionld == 0 OR Conversionld == 1"
+  conversion_lh_is_binary:
+    holds: "Conversionlh == 0 OR Conversionlh == 1"

@@ -1,6 +1,6 @@
 # See https://pre-commit.com for more information
 # See https://pre-commit.com/hooks.html for more hooks
-exclude: ^(osemosys\.txt|tests/fixtures/)
+exclude: ^(osemosys(_short|_fast)?\.txt|tests/fixtures/)
 repos:
 -   repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -35,8 +35,8 @@ repos:
 -   repo: local
     hooks:
     -   id: render-osemosys-md
-        name: render osemosys.md from the merged spec
+        name: render osemosys.md, osemosys_short.md and osemosys_fast.md from the merged specs
         language: system
-        entry: bash -c 'uv run python -c "import mathspec, osemosys_mathspec as o; print(mathspec.to_markdown(o.load_spec()), end=\"\")" > osemosys.md'
+        entry: uv run python -c "from osemosys_mathspec.compare import render_markdown; render_markdown()"
         files: ^src/osemosys_mathspec/spec/
         pass_filenames: false

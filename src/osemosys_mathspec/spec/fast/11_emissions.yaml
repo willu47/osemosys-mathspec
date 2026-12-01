@@ -1,0 +1,103 @@
+description: the emissions of each technology, their penalty, and their annual and model-period limits
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  EMISSION:
+    description: emissions, any output tracked and penalised or capped
+  MODE_OF_OPERATION: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    DiscountRate: { dims: [REGION] }
+    YearsSinceStart: { dims: [YEAR] }
+    EmissionActivityRatio: { dims: [REGION, TECHNOLOGY, EMISSION, MODE_OF_OPERATION, YEAR] }
+  expressions:
+    TotalAnnualTechnologyActivityByMode: { dims: [REGION, TECHNOLOGY, MODE_OF_OPERATION, YEAR] }
+    DiscountedCostByTechnology: { dims: [REGION, TECHNOLOGY, YEAR] }
+
+parameters:
+  # -------------------------------------------------- Emissions & penalties
+  EmissionsPenalty:
+    description: the cost of one unit of emission
+    dims: [REGION, EMISSION, YEAR]
+  AnnualExogenousEmission:
+    description: emission released in a year by anything outside the model
+    dims: [REGION, EMISSION, YEAR]
+  AnnualEmissionLimit:
+    description: the most emission a year may release; -1 for no limit
+    dims: [REGION, EMISSION, YEAR]
+  ModelPeriodExogenousEmission:
+    description: emission released over the model period by anything outside the model
+    dims: [REGION, EMISSION]
+  ModelPeriodEmissionLimit:
+    description: the most emission the model period may release; -1 for no limit
+    dims: [REGION, EMISSION]
+
+variables:
+  # -------------------------------------------------------------- Emissions
+  # osemosys_fast.txt:320
+  DiscountedTechnologyEmissionsPenalty:
+    description: the emissions penalty of the year, discounted to the first year from mid-year
+    dims: [REGION, TECHNOLOGY, YEAR]
+    bounds: { lower: 0 }
+  # osemosys_fast.txt:321. Fast declares it and no constraint reads it, since
+  # E7 is commented out.
+  ModelPeriodEmissions:
+    description: the emission the region releases over the model period; read by no constraint
+    dims: [REGION, EMISSION]
+    bounds: { lower: 0 }
+
+# Fast sums over (m,t) in MODExTECHNOLOGYperEMISSION[e] (osemosys_fast.txt:221),
+# outside which the emission ratio is zero.
+expressions:
+  # var AnnualTechnologyEmissionByMode, osemosys_fast.txt:322
+  AnnualTechnologyEmissionByMode:
+    description: the emission a technology releases in a mode over the year
+    dims: [REGION, TECHNOLOGY, EMISSION, MODE_OF_OPERATION, YEAR]
+    expression: EmissionActivityRatio * TotalAnnualTechnologyActivityByMode
+  # var AnnualTechnologyEmission, osemosys_fast.txt:323
+  AnnualTechnologyEmission:
+    description: the emission a technology releases over the year
+    dims: [REGION, TECHNOLOGY, EMISSION, YEAR]
+    expression: sum(AnnualTechnologyEmissionByMode, over=MODE_OF_OPERATION)
+  # var AnnualEmissions, osemosys_fast.txt:326
+  AnnualEmissions:
+    description: the emission the region releases over the year
+    dims: [REGION, EMISSION, YEAR]
+    expression: sum(AnnualTechnologyEmission, over=TECHNOLOGY)
+  AnnualTechnologyEmissionsPenalty:
+    description: the undiscounted penalty on every emission of a technology in the year, E3 and E4 in osemosys.txt
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: sum(AnnualTechnologyEmission * EmissionsPenalty, over=EMISSION)
+  # The emissions term of the objective, osemosys_fast.txt:342
+  DiscountedCostOfEmissionsPenalty:
+    description: the discounted emissions penalty of a technology, a cost of the year
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: DiscountedTechnologyEmissionsPenalty
+    adds_to: DiscountedCostByTechnology
+
+constraints:
+  # ---------------------------------------------------- Emissions accounting
+  # osemosys_fast.txt:538
+  E5_DiscountedEmissionsPenaltyByTechnology:
+    description: >-
+      DiscountFactorMid written out, since a fragment cannot divide by an
+      expression another fragment defines
+    dims: [REGION, TECHNOLOGY, YEAR]
+    expression: >-
+      sum(AnnualTechnologyEmission * EmissionsPenalty, over=EMISSION) / (1 + DiscountRate) ** (YearsSinceStart + 0.5)
+      == DiscountedTechnologyEmissionsPenalty
+  # osemosys_fast.txt:539
+  E8_AnnualEmissionsLimit:
+    dims: [REGION, EMISSION, YEAR]
+    where: "AnnualEmissionLimit != -1"
+    expression: AnnualEmissions + AnnualExogenousEmission <= AnnualEmissionLimit
+  # osemosys_fast.txt:540
+  E9_ModelPeriodEmissionsLimit:
+    dims: [REGION, EMISSION]
+    where: "ModelPeriodEmissionLimit != -1"
+    expression: sum(AnnualEmissions, over=YEAR) + ModelPeriodExogenousEmission <= ModelPeriodEmissionLimit

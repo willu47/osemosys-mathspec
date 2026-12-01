@@ -1,8 +1,10 @@
 """A specsolve result out, otoole's results in.
 
-Every spec variable that the otoole config lists as a result is read from the
-solution. otoole's ResultsPackage calculates any other listed result from
-those variables and the inputs, as it does for a solver's result file.
+Every result the otoole config lists is read from the solution: a spec
+variable of that name, or else a spec expression of that name, which is how a
+formulation that substitutes a variable away still reports it. otoole's
+ResultsPackage calculates any other listed result from those and the inputs,
+as it does for a solver's result file.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ class ReadSolved(ReadResults):
 
 
 def solved_variables(result: Result, program: ms.Program, user_config: dict[str, Any]) -> dict[str, pd.DataFrame]:
-    """Each solved variable the otoole config lists as a result, in otoole's shape.
+    """Each solved variable or expression the otoole config lists as a result, in otoole's shape.
 
     That shape is one ``VALUE`` column indexed by the config's ``indices``, holding
     only the rows that exist and are non-zero, as otoole reads them from a
@@ -37,11 +39,19 @@ def solved_variables(result: Result, program: ms.Program, user_config: dict[str,
     """
     frames = {}
     for name, details in user_config.items():
-        if details['type'] != 'result' or name not in program.variables:
+        if details['type'] != 'result':
             continue
+        if name in program.variables:
+            declared, kind = program.variables[name], 'primal'
+        elif name in program.expressions:
+            declared, kind = program.expressions[name], 'expression'
+        else:
+            raise ValueError(
+                f'the config lists result {name}, which the spec declares as neither variable nor expression'
+            )
         indices = details['indices']
-        dims = spec_dims(indices, program.variables[name].dims, name)
-        solution = result.to_pandas(name)
+        dims = spec_dims(indices, declared.dims, name)
+        solution = result.to_pandas(name, kind)
         solution = solution[solution['value'] != 0].set_index(dims)['value']
         frames[name] = solution.rename_axis(indices).to_frame('VALUE')
     return frames

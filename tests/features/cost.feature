@@ -42,10 +42,21 @@ Feature: Costs are discounted to the first year, less the salvage value
       | R1     | PLANT      | 2020 | 0     |
       | R1     | PLANT      | 2021 | 1000  |
       | R1     | PLANT      | 2022 | 0     |
-    And DiscountedCapitalInvestment is
+    And the objective is 952.3809524
+
+  @long @fast
+  Scenario: The capital investment is recorded discounted in the year of build
+    Given SpecifiedAnnualDemand is
+      | REGION | FUEL | YEAR | VALUE |
+      | R1     | ELC  | 2021 | 10    |
+      | R1     | ELC  | 2022 | 10    |
+    And OperationalLife is
+      | REGION | TECHNOLOGY | VALUE |
+      | R1     | PLANT      | 2     |
+    When the model is solved
+    Then DiscountedCapitalInvestment is
       | REGION | TECHNOLOGY | YEAR | VALUE       |
       | R1     | PLANT      | 2021 | 952.3809524 |
-    And the objective is 952.3809524
 
   Scenario: Fixed cost is paid each year on all capacity in service, used or not
     Given ResidualCapacity is
@@ -68,15 +79,25 @@ Feature: Costs are discounted to the first year, less the salvage value
       | REGION | TECHNOLOGY | MODE_OF_OPERATION | YEAR | VALUE |
       | R1     | PLANT      | 1                 | *    | 1     |
     When the model is solved
-    Then OperatingCost is
-      | REGION | TECHNOLOGY | YEAR | VALUE |
-      | R1     | PLANT      | *    | 10    |
-    And DiscountedOperatingCost is
+    Then DiscountedOperatingCost is
       | REGION | TECHNOLOGY | YEAR | VALUE       |
       | R1     | PLANT      | 2020 | 9.759000729 |
       | R1     | PLANT      | 2021 | 9.294286409 |
       | R1     | PLANT      | 2022 | 8.851701342 |
     And the objective is 27.90498848
+
+  @long
+  Scenario: The operating cost of each year is recorded undiscounted
+    Given ResidualCapacity is
+      | REGION | TECHNOLOGY | YEAR | VALUE |
+      | R1     | PLANT      | *    | 10    |
+    And VariableCost is
+      | REGION | TECHNOLOGY | MODE_OF_OPERATION | YEAR | VALUE |
+      | R1     | PLANT      | 1                 | *    | 1     |
+    When the model is solved
+    Then OperatingCost is
+      | REGION | TECHNOLOGY | YEAR | VALUE |
+      | R1     | PLANT      | *    | 10    |
 
   Scenario: Capacity that outlives the model period is credited its sinking-fund salvage value
     Given OperationalLife is
@@ -91,6 +112,7 @@ Feature: Costs are discounted to the first year, less the salvage value
       | R1     | PLANT      | 2020 | 232.0118326 |
     And the objective is 767.9881674
 
+  @long @short
   Scenario: Straight-line depreciation credits the share of the life left after the model period
     Given DepreciationMethod is
       | REGION | VALUE |

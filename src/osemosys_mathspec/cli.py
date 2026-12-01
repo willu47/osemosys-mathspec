@@ -6,7 +6,7 @@ import argparse
 import logging
 import sys
 
-from osemosys_mathspec.api import SPEC_PATH, load_spec, run
+from osemosys_mathspec.api import FORMULATIONS, load_spec, run
 
 FORMATS = ('csv', 'excel', 'datafile')
 SOLVERS = ('highs', 'gurobi', 'xpress')
@@ -24,11 +24,11 @@ def parser() -> argparse.ArgumentParser:
     solve.add_argument(
         '--solver', choices=SOLVERS, default='highs', help='the solver specsolve drives (default: highs)'
     )
-    solve.add_argument(
-        '--spec',
-        default=str(SPEC_PATH),
-        help='a mathspec file, or a folder of fragments to merge (default: the packaged one)',
+    spec = solve.add_mutually_exclusive_group()
+    spec.add_argument(
+        '--formulation', choices=FORMULATIONS, default='long', help='the packaged formulation (default: long)'
     )
+    spec.add_argument('--spec', help='a mathspec file, or a folder of fragments to merge, instead of a formulation')
     return front
 
 
@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         to_format=args.to_format,
         to_path=args.to_path,
         solver=args.solver,
-        spec=load_spec(args.spec),
+        spec=load_spec(args.spec or args.formulation),
     )
     result = solved.result
     if solved.objective is None:

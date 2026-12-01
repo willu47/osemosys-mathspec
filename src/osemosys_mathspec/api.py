@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
 
 import mathspec
 import otoole
@@ -22,13 +22,27 @@ from osemosys_mathspec.bridge.results import to_otoole
 
 LOGGER = logging.getLogger(__name__)
 
-#: The formulation, shipped with the package as one fragment per block.
-SPEC_PATH = Path(str(resources.files('osemosys_mathspec') / 'spec'))
+Formulation = Literal['long', 'short', 'fast']
+FORMULATIONS: tuple[Formulation, ...] = get_args(Formulation)
+
+#: The formulations, shipped with the package as one folder each, one fragment per block.
+SPEC_ROOT = Path(str(resources.files('osemosys_mathspec') / 'spec'))
 
 
-def load_spec(path: str | Path = SPEC_PATH) -> mathspec.Spec:
-    """A mathspec file, or a folder of fragments merged in file order under the first fragment's description."""
-    if not Path(path).is_dir():
+def spec_path(formulation: Formulation) -> Path:
+    """The folder of one formulation's fragments."""
+    if formulation not in FORMULATIONS:
+        raise ValueError(f'unknown formulation {formulation!r}; one of {FORMULATIONS}')
+    return SPEC_ROOT / formulation
+
+
+def load_spec(source: Formulation | str | Path = 'long') -> mathspec.Spec:
+    """A packaged formulation by name, a mathspec file, or a folder of fragments merged in file order.
+
+    A folder merges under its first fragment's description.
+    """
+    path = spec_path(source) if source in FORMULATIONS else Path(source)
+    if not path.is_dir():
         return mathspec.to_spec(path)
     fragments = sorted(Path(path).glob('*.yaml'))
     if not fragments:
@@ -54,6 +68,7 @@ def run(
     to_format: str | None = None,
     to_path: str | Path | None = None,
     solver: str = 'highs',
+    formulation: Formulation = 'long',
     spec: mathspec.Spec | None = None,
     **solver_options: Any,
 ) -> Run:
@@ -66,10 +81,11 @@ def run(
         to_format: Any format ``otoole.write`` takes; results are written only with ``to_path``.
         to_path: Where the results go.
         solver: ``highs``, ``gurobi`` or ``xpress``, as specsolve drives them.
-        spec: The formulation; the packaged fragments in ``spec/``, merged, when omitted.
+        formulation: The packaged formulation to solve: ``long``, ``short`` or ``fast``.
+        spec: A spec to solve instead of the packaged formulation.
         solver_options: Passed to the solver verbatim, in its own vocabulary.
     """
-    spec = spec or load_spec()
+    spec = spec or load_spec(formulation)
     program = spec.program
     inputs, defaults = otoole.read(str(config), from_format, str(from_path))
     sources = from_otoole(inputs, defaults, program)

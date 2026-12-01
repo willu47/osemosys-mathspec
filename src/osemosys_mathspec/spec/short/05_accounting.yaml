@@ -1,0 +1,35 @@
+description: each technology's production, use and activity
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  MODE_OF_OPERATION: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+  variables:
+    RateOfActivity: { dims: [REGION, TIMESLICE, TECHNOLOGY, MODE_OF_OPERATION, YEAR] }
+  expressions:
+    RateOfProductionByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+    RateOfUseByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+
+expressions:
+  # ------------------------------------------------------ Activity variables
+  TotalAnnualTechnologyActivityByMode:
+    description: a technology's activity in a mode over the year, Acc3 in osemosys.txt
+    dims: [REGION, TECHNOLOGY, MODE_OF_OPERATION, YEAR]
+    expression: sum(RateOfActivity * YearSplit, over=TIMESLICE)
+  ProductionByTechnology:
+    description: the fuel a technology produces in a time slice, Acc1 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: RateOfProductionByTechnology * YearSplit
+  UseByTechnology:
+    description: the fuel a technology uses in a time slice, Acc2 in osemosys.txt
+    dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR]
+    expression: RateOfUseByTechnology * YearSplit

@@ -1,0 +1,45 @@
+description: the renewable target, the least share of the tagged fuels' production renewables make
+
+dimensions:
+  REGION: {}
+  TECHNOLOGY: {}
+  TIMESLICE: {}
+  FUEL: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  expressions:
+    RateOfProductionByTechnology: { dims: [REGION, TIMESLICE, TECHNOLOGY, FUEL, YEAR] }
+    ProductionByTechnologyAnnual: { dims: [REGION, TECHNOLOGY, FUEL, YEAR] }
+
+parameters:
+  # ------------------------------------------------ RE generation target
+  RETagTechnology:
+    description: one where the technology is renewable, zero elsewhere
+    dims: [REGION, TECHNOLOGY, YEAR]
+  RETagFuel:
+    description: one where the fuel counts towards the renewable target, zero elsewhere
+    dims: [REGION, FUEL, YEAR]
+  REMinProductionTarget:
+    description: the least share of target-fuel production that has to be renewable
+    dims: [REGION, YEAR]
+
+constraints:
+  # --------------------------------------------------- RE production target
+  # osemosys_fast.txt:530. Bug F-b: the target-fuel side sums the rate of
+  # production without YearSplit, so it is not the annual production that the
+  # renewable side is.
+  RE4_EnergyConstraint:
+    dims: [REGION, YEAR]
+    expression: >-
+      REMinProductionTarget * sum(RateOfProductionByTechnology * RETagFuel, over=[TIMESLICE, TECHNOLOGY, FUEL])
+      <= sum(ProductionByTechnologyAnnual * RETagTechnology, over=[TECHNOLOGY, FUEL])
+
+assumptions:
+  # What this translation reads into the data.
+  re_tag_technology_is_binary:
+    holds: "RETagTechnology == 0 OR RETagTechnology == 1"
+  re_tag_fuel_is_binary:
+    holds: "RETagFuel == 0 OR RETagFuel == 1"

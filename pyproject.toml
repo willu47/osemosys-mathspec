@@ -23,6 +23,11 @@ packages = ["src/osemosys_mathspec"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-n auto"
+markers = [
+    "long: a behaviour scenario that holds only for the long formulation, and any other one tagged",
+    "short: a behaviour scenario that holds only for the short formulation, and any other one tagged",
+    "fast: a behaviour scenario that holds only for the fast formulation, and any other one tagged",
+]
 
 [tool.ruff]
 line-length = 120

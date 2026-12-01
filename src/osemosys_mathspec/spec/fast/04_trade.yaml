@@ -1,0 +1,71 @@
+description: trade in fuels between regions, along their trade routes
+
+dimensions:
+  REGION: {}
+  _REGION:
+    description: >-
+      the same labels as REGION, standing for the other end of a trade route —
+      OSeMOSYS's `rr`
+  TIMESLICE: {}
+  FUEL: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+relations:
+  TradeReverse:
+    description: >-
+      every (REGION, _REGION) pair mapped to the same pair the other way round:
+      one row (r, rr, rr, r) per pair, data prep. It is how a trade flow is read
+      from the far end of its route
+    key: [REGION, _REGION]
+    values: { reverse_region: REGION, reverse_partner: _REGION }
+
+given:
+  expressions:
+    OutflowEachTS: { dims: [REGION, TIMESLICE, FUEL, YEAR] }
+    OutflowAnnual: { dims: [REGION, FUEL, YEAR] }
+
+parameters:
+  # ----------------------------------------------------------------- Global
+  TradeRoute:
+    description: one where fuel may be traded from the region to the other, zero elsewhere
+    dims: [REGION, _REGION, FUEL, YEAR]
+
+variables:
+  # ------------------------------------------------------ Activity variables
+  # osemosys_fast.txt:271
+  Trade:
+    description: the fuel sent from the region to the other in a time slice; negative where it is received
+    dims: [REGION, _REGION, TIMESLICE, FUEL, YEAR]
+
+expressions:
+  OutflowEachTSOfTrade:
+    description: the fuel the region sends to other regions in a time slice, less what it receives
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: sum(Trade * TradeRoute, over=_REGION)
+    adds_to: OutflowEachTS
+  OutflowAnnualOfTrade:
+    description: the fuel the region sends to other regions over the year, less what it receives
+    dims: [REGION, FUEL, YEAR]
+    expression: sum(Trade * TradeRoute, over=[TIMESLICE, _REGION])
+    adds_to: OutflowAnnual
+  TradeAnnual:
+    description: the fuel sent from the region to the other over the year, EBb3 in osemosys.txt
+    dims: [REGION, _REGION, FUEL, YEAR]
+    expression: sum(Trade, over=TIMESLICE)
+
+constraints:
+  # ------------------------------------------------------ Energy balance A
+  # osemosys_fast.txt:378
+  EBa10_EnergyBalanceEachTS4:
+    description: what one region sends another, the other receives — `Trade[r,rr] = -Trade[rr,r]`
+    dims: [REGION, _REGION, TIMESLICE, FUEL, YEAR]
+    where: "TradeRoute != 0"
+    expression: >-
+      Trade == -at(Trade, by=TradeReverse[reverse_region, reverse_partner])
+
+assumptions:
+  # What this translation reads into the data.
+  trade_route_is_binary:
+    holds: "TradeRoute == 0 OR TradeRoute == 1"

@@ -1,0 +1,33 @@
+description: the specified annual demand for each fuel, as the share falling in every time slice
+
+dimensions:
+  REGION: {}
+  TIMESLICE: {}
+  FUEL: {}
+  YEAR:
+    dtype: int
+    ordered: true
+
+given:
+  parameters:
+    SpecifiedAnnualDemand: { dims: [REGION, FUEL, YEAR] }
+    YearSplit: { dims: [TIMESLICE, YEAR] }
+
+parameters:
+  # ---------------------------------------------------------------- Demands
+  SpecifiedDemandProfile:
+    description: the share of the annual specified demand falling in each time slice
+    dims: [REGION, FUEL, TIMESLICE, YEAR]
+
+expressions:
+  # ---------------------------------------------------------------- Demands
+  Demand:
+    description: >-
+      the fuel demanded in a time slice; osemosys_short.txt:357 writes it out
+      in EBa11, where osemosys.txt reaches it through RateOfDemand (EQ_SpecifiedDemand, EBa9)
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: SpecifiedAnnualDemand * SpecifiedDemandProfile
+  RateOfDemand:
+    description: the rate a fuel is demanded at in a time slice, EQ_SpecifiedDemand in osemosys.txt
+    dims: [REGION, TIMESLICE, FUEL, YEAR]
+    expression: SpecifiedAnnualDemand * SpecifiedDemandProfile / YearSplit

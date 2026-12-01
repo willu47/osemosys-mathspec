@@ -40,10 +40,14 @@ Feature: Emissions follow activity, stay within their limits and are penalised
     And AnnualEmissions is
       | REGION | EMISSION | YEAR | VALUE |
       | R1     | CO2      | *    | 200   |
-    And ModelPeriodEmissions is
+    And the objective is 190.5328714
+
+  @long
+  Scenario: The emissions of every year add up to the model-period emissions
+    When the model is solved
+    Then ModelPeriodEmissions is
       | REGION | EMISSION | VALUE |
       | R1     | CO2      | 400   |
-    And the objective is 190.5328714
 
   Scenario: An annual emission limit makes the cleaner technology meet part of the demand
     Given AnnualEmissionLimit is
@@ -96,9 +100,6 @@ Feature: Emissions follow activity, stay within their limits and are penalised
       | R1     | *         | COAL       | ELC  | 2021 | 0     |
       | R1     | *         | GAS        | ELC  | 2020 | 50    |
       | R1     | *         | GAS        | ELC  | 2021 | 100   |
-    And ModelPeriodEmissions is
-      | REGION | EMISSION | VALUE |
-      | R1     | CO2      | 300   |
     And the objective is 332.2707391
 
   Scenario: The emissions penalty is discounted from the middle of the year and added to the cost
