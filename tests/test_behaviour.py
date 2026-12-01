@@ -13,17 +13,17 @@ from functools import cache
 from itertools import product
 from pathlib import Path
 
-import linopy
 import mathspec
 import pandas as pd
 import pytest
+import specsolve
 import yaml
 from mathspec import program as ms
 from pytest_bdd import given, parsers, scenarios, then, when
+from specsolve.types import Result
 
 from osemosys_mathspec import SPEC_PATH
 from osemosys_mathspec.bridge.inputs import SET_ALIASES, from_otoole
-from osemosys_mathspec.engine.build import build
 
 scenarios('features')
 
@@ -40,8 +40,8 @@ UNNAMED_SETS = {
 
 
 @cache
-def merged(fragments: tuple[Path, ...]) -> ms.Program:
-    return mathspec.merge(list(fragments)).program
+def merged(fragments: tuple[Path, ...]) -> mathspec.Spec:
+    return mathspec.merge(list(fragments))
 
 
 @dataclass
@@ -49,12 +49,16 @@ class Scenario:
     fragments: list[Path] = field(default_factory=lambda: sorted(SPEC_PATH.glob('*.yaml')))
     sets: dict[str, list] = field(default_factory=lambda: dict(UNNAMED_SETS))
     tables: dict[str, list[list[str]]] = field(default_factory=dict)
-    model: linopy.Model = field(init=False)
+    result: Result = field(init=False)
     refusal: ValueError | None = None
 
     @property
-    def program(self) -> ms.Program:
+    def spec(self) -> mathspec.Spec:
         return merged(tuple(self.fragments))
+
+    @property
+    def program(self) -> ms.Program:
+        return self.spec.program
 
     def label(self, dim: str, text: str) -> int | str:
         return int(text) if self.program.dimensions[dim].dtype == 'int' else text
@@ -79,22 +83,19 @@ class Scenario:
     def solve(self) -> None:
         inputs = {name: pd.DataFrame({'VALUE': labels}) for name, labels in self.sets.items()} | self.parameters
         try:
-            model = build(self.program, from_otoole(inputs, DEFAULTS, self.program))
+            self.result = specsolve.solve(self.spec, from_otoole(inputs, DEFAULTS, self.program))
         except ValueError as refusal:
             self.refusal = refusal
-            return
-        model.solve(solver_name='highs', output_flag=False)
-        self.model = model
 
-    def built(self) -> linopy.Model:
+    def built(self) -> Result:
         if self.refusal is not None:
             raise self.refusal
-        return self.model
+        return self.result
 
-    def solved(self) -> linopy.Model:
-        model = self.built()
-        assert (model.status, model.termination_condition) == ('ok', 'optimal'), model.termination_condition
-        return model
+    def solved(self) -> Result:
+        result = self.built()
+        assert (result.status, result.termination_condition) == ('ok', 'optimal'), result.termination_condition
+        return result
 
 
 @pytest.fixture
@@ -126,15 +127,17 @@ def model_is_solved(scenario: Scenario) -> None:
 
 @then(parsers.parse('the objective is {value:g}'))
 def objective_is(scenario: Scenario, value: float) -> None:
-    assert scenario.solved().objective.value == pytest.approx(value, rel=1e-6)
+    assert scenario.solved().objective == pytest.approx(value, rel=1e-6)
 
 
 @then(parsers.re(r'(?P<name>[A-Z]\w+) is'))
 def variable_is(scenario: Scenario, name: str, datatable: list[list[str]]) -> None:
-    solution = scenario.solved().variables[name].solution
-    for *key, value in scenario.rows(solution.dims, datatable).itertuples(index=False):
-        at = dict(zip(solution.dims, key, strict=True))
-        assert float(solution.sel(at)) == pytest.approx(value, rel=1e-6, abs=1e-6), f'{name} at {at}'
+    dims = scenario.program.variables[name].dims
+    frame = scenario.solved().to_pandas(name)
+    solution = pd.Series(frame['value'].to_numpy(), index=pd.MultiIndex.from_frame(frame[list(dims)]))
+    for *key, value in scenario.rows(dims, datatable).itertuples(index=False):
+        at = dict(zip(dims, key, strict=True))
+        assert solution[tuple(key)] == pytest.approx(value, rel=1e-6, abs=1e-6), f'{name} at {at}'
 
 
 @then('the model is infeasible')

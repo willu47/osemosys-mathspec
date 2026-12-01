@@ -65,13 +65,14 @@ def test_the_spec_merges_whole_and_reads_its_data_without_an_optional_fragment(l
     assert len(fragments) == len(FRAGMENTS) - 1
     program = mathspec.merge(fragments).program
     assert not program.given
-    assert set(from_otoole(*simplicity_inputs, program).parameters) == set(program.parameters)
+    declared = set(program.dimensions) | set(program.parameters) | set(program.relations)
+    assert set(from_otoole(*simplicity_inputs, program)) == declared
 
 
 def test_objective_matches_glpk(solved):
-    name, result, _ = solved
-    assert (result.status, result.termination) == ('ok', 'optimal')
-    assert result.objective == pytest.approx(GLPK_OBJECTIVE[name], rel=1e-6)
+    name, outcome, _ = solved
+    assert (outcome.result.status, outcome.result.termination_condition) == ('ok', 'optimal')
+    assert outcome.objective == pytest.approx(GLPK_OBJECTIVE[name], rel=1e-6)
 
 
 def test_results_are_written_in_otoole_csv(solved):
