@@ -12,10 +12,10 @@ import mathspec
 import otoole
 import pandas as pd
 import specsolve
-from specsolve.types import Result
 
 # otoole reads and validates a user config only inside convert; its reader is the one to agree with.
 from otoole.convert import _get_user_config
+from specsolve.types import Result
 
 from osemosys_mathspec.bridge.inputs import from_otoole
 from osemosys_mathspec.bridge.results import to_otoole

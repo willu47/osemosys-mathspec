@@ -24,6 +24,15 @@ packages = ["src/osemosys_mathspec"]
 testpaths = ["tests"]
 addopts = "-n auto"
 
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.format]
+quote-style = "single"
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
