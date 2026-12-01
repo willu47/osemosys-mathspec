@@ -30,7 +30,7 @@ scenarios('features')
 CONFIG = Path(__file__).parent / 'fixtures' / 'simplicity' / 'config.yaml'
 DEFAULTS = {name: entry['default'] for name, entry in yaml.safe_load(CONFIG.read_text()).items() if entry['type'] == 'param'}
 UNNAMED_SETS = {
-    'MODE_OF_OPERATION': [1],
+    'MODE_OF_OPERATION': ['1'],
     'SEASON': [1],
     'DAYTYPE': [1],
     'DAILYTIMEBRACKET': [1],
@@ -59,15 +59,15 @@ class Scenario:
     def label(self, dim: str, text: str) -> int | str:
         return int(text) if self.program.dimensions[dim].dtype == 'int' else text
 
+    def _labels(self, dim: str, cell: str) -> list[int | str]:
+        return self.sets[SET_ALIASES.get(dim, dim)] if cell == '*' else [self.label(dim, cell)]
+
     def rows(self, dims: tuple[str, ...], datatable: list[list[str]]) -> pd.DataFrame:
         header, *body = datatable
         assert sorted(header) == sorted([*dims, 'VALUE']), f'columns {header} are not {[*dims, "VALUE"]}'
         records = []
         for cells in (dict(zip(header, row, strict=True)) for row in body):
-            labels = [
-                self.sets[SET_ALIASES.get(dim, dim)] if cells[dim] == '*' else [self.label(dim, cells[dim])]
-                for dim in dims
-            ]
+            labels = [self._labels(dim, cells[dim]) for dim in dims]
             records += [(*key, float(cells['VALUE'])) for key in product(*labels)]
         return pd.DataFrame(records, columns=[*dims, 'VALUE']).drop_duplicates(list(dims), keep='last')
 
@@ -139,7 +139,7 @@ def variable_is(scenario: Scenario, name: str, datatable: list[list[str]]) -> No
 
 @then('the model is infeasible')
 def model_is_infeasible(scenario: Scenario) -> None:
-    assert scenario.built().termination_condition in {'infeasible', 'infeasible_or_unbounded'}
+    assert scenario.built().termination_condition == 'infeasible'
 
 
 @then(parsers.parse('the data is refused for "{reason}"'))
