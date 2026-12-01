@@ -22,7 +22,7 @@ from mathspec import program as ms
 from pytest_bdd import given, parsers, scenarios, then, when
 from specsolve.types import Result
 
-from osemosys_mathspec import SPEC_PATH
+from osemosys_mathspec import spec_path
 from osemosys_mathspec.bridge.inputs import SET_ALIASES, from_otoole
 
 scenarios('features')
@@ -48,7 +48,7 @@ def merged(fragments: tuple[Path, ...]) -> mathspec.Spec:
 
 @dataclass
 class Scenario:
-    fragments: list[Path] = field(default_factory=lambda: sorted(SPEC_PATH.glob('*.yaml')))
+    fragments: list[Path] = field(default_factory=lambda: sorted(spec_path('long').glob('*.yaml')))
     sets: dict[str, list] = field(default_factory=lambda: dict(UNNAMED_SETS))
     tables: dict[str, list[list[str]]] = field(default_factory=dict)
     result: Result = field(init=False)

@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 from mathspec import advice
 
-from osemosys_mathspec import SPEC_PATH, load_spec, run
+from osemosys_mathspec import load_spec, run, spec_path
 from osemosys_mathspec.bridge.inputs import from_otoole
 
 ROOT = Path(__file__).parents[1]
@@ -19,7 +19,7 @@ FIXTURES = ROOT / 'tests' / 'fixtures'
 #: GLPK 5.0 on osemosys.txt with each dataset — see the fixture's ATTRIBUTION.md or REFERENCE.md.
 GLPK_OBJECTIVE = {'simplicity': 4.497319670e3, 'utopia': 2.974758860e4}
 
-FRAGMENTS = sorted(SPEC_PATH.glob('*.yaml'))
+FRAGMENTS = sorted(spec_path('long').glob('*.yaml'))
 OPTIONAL = ('04_trade', '06_storage', '08_limits', '09_reserve_margin', '10_re_target', '11_emissions')
 
 
