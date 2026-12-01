@@ -1,4 +1,6 @@
-"""The parameters and relations the spec marks as *data prep*: what the spec cannot state, derived from what otoole reads.
+"""The parameters and relations the spec marks as *data prep*.
+
+They are what the spec cannot state, derived from what otoole reads.
 
 Each function reads the ordered coordinates, and any tidy source the bridge
 has already built, in the spec's dimension names.

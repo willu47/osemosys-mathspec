@@ -56,4 +56,3 @@ def to_otoole(
     """otoole's results and their defaults: the solved variables plus what otoole calculates from them."""
     available = solved_variables(result, program, user_config)
     return ReadSolved(user_config, available).read(None, input_data=inputs)
-

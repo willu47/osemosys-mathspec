@@ -28,7 +28,9 @@ from osemosys_mathspec.bridge.inputs import SET_ALIASES, from_otoole
 scenarios('features')
 
 CONFIG = Path(__file__).parent / 'fixtures' / 'simplicity' / 'config.yaml'
-DEFAULTS = {name: entry['default'] for name, entry in yaml.safe_load(CONFIG.read_text()).items() if entry['type'] == 'param'}
+DEFAULTS = {
+    name: entry['default'] for name, entry in yaml.safe_load(CONFIG.read_text()).items() if entry['type'] == 'param'
+}
 UNNAMED_SETS = {
     'MODE_OF_OPERATION': ['1'],
     'SEASON': [1],

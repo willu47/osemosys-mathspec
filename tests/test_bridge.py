@@ -107,7 +107,10 @@ def test_a_route_over_the_wrong_sets_is_refused_unless_empty(program, defaults):
 
 @pytest.mark.parametrize(
     ('row', 'error'),
-    [(('R1', 'T', 2020, float('nan')), "'AvailabilityFactor' holds NaN"), (('R1', 'X', 2020, 0.5), 'labels no set declares')],
+    [
+        (('R1', 'T', 2020, float('nan')), "'AvailabilityFactor' holds NaN"),
+        (('R1', 'X', 2020, 0.5), 'labels no set declares'),
+    ],
 )
 def test_a_parameter_row_with_nan_or_an_unknown_label_is_refused(program, defaults, row, error):
     inputs = with_parameter(minimal_inputs(), 'AvailabilityFactor', ['REGION', 'TECHNOLOGY', 'YEAR'], [row])
